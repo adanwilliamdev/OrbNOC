@@ -245,7 +245,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Metadados da imagem
         id: meta
-        uses: docker/metadata-action@v5 # TODO(sha): fixar por SHA de commit completo (tag v5)
+        uses: docker/metadata-action@v6 # TODO(sha): fixar por SHA de commit completo (tag v5)
         with:
           images: ghcr.io/${{ github.repository }}
           # v1.2.3 gera as tags 1.2.3, 1.2 e 1
