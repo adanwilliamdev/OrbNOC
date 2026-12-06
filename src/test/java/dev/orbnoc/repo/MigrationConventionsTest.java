@@ -35,7 +35,8 @@ class MigrationConventionsTest {
     private static final Map<Integer, String> PUBLICADAS =
             Map.of(
                     1, "5acdb27b9a419f8e3740251fa0656b3b9a848772e4fdb74e082f99dbe6a98afd",
-                    2, "0007420fb3a85d8437556f4c44778236190d6db301cd280bdca99ceca4d8a2de");
+                    2, "0007420fb3a85d8437556f4c44778236190d6db301cd280bdca99ceca4d8a2de",
+                    3, "08f9087ef41d498106c19267e85b5dc1efb407f2203dca05096aef2e7c8a0bd1");
 
     private static Map<Integer, Path> migracoes() throws IOException {
         Map<Integer, Path> porVersao = new TreeMap<>();

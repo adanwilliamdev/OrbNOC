@@ -676,6 +676,10 @@
       showError('reset-error', '');
       openDialog('reset-dialog');
     },
+    async 'user-2fa-reset'(el) {
+      if (!(await confirmDialog({ title: 'Resetar 2FA', message: '“' + el.dataset.name + '” perde a verificação em duas etapas e as sessões abertas caem. No próximo login ele entra só com a senha e pode ativar o 2FA de novo.', confirm: 'Resetar', danger: true }))) return;
+      try { await api('/api/users/' + el.dataset.id + '/2fa', { method: 'DELETE' }); toast('2FA resetado', 'ok'); location.reload(); } catch (e) { toast(errorText(e), 'bad'); }
+    },
     async 'user-delete'(el) {
       if (!(await confirmDialog({ title: 'Remover usuário', message: '“' + el.dataset.name + '” e todos os dados dele serão apagados. Isso não pode ser desfeito.', confirm: 'Remover', danger: true }))) return;
       try { await api('/api/users/' + el.dataset.id, { method: 'DELETE' }); location.reload(); } catch (e) { toast(errorText(e), 'bad'); }

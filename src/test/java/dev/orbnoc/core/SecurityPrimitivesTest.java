@@ -135,4 +135,37 @@ class SecurityPrimitivesTest {
         assertEquals(5, s.tokenVersion());
         assertNull(tokens.parse(tokens.create(42, 5)).sid()); // token anterior às sessões individuais
     }
+
+    @Test
+    void totpDevolveOPassoQueCasouEARejeitaForaDaJanela() {
+        String segredo = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        Instant t = Instant.ofEpochSecond(1111111109L);
+        long passo = t.getEpochSecond() / 30;
+        String codigo = Totp.code(segredo, t);
+        assertEquals(passo, Totp.matchingStep(segredo, codigo, t));
+        assertEquals(passo, Totp.matchingStep(segredo, codigo, t.plusSeconds(30)), "tolerância de um passo");
+        assertEquals(-1, Totp.matchingStep(segredo, codigo, t.plusSeconds(90)));
+        assertEquals(-1, Totp.matchingStep(segredo, "12345", t));
+        assertEquals(-1, Totp.matchingStep(null, codigo, t));
+        assertTrue(Totp.verify(segredo, codigo, t));
+    }
+
+    @Test
+    void codigosDeRecuperacaoTemFormatoEHashEstaveis() {
+        java.util.List<String> codigos = RecoveryCodes.generate(RecoveryCodes.COUNT);
+        assertEquals(RecoveryCodes.COUNT, codigos.size());
+        assertEquals(RecoveryCodes.COUNT, new java.util.HashSet<>(codigos).size());
+        for (String c : codigos) {
+            assertTrue(c.matches("([A-Z2-7]{4}-){3}[A-Z2-7]{4}"), c);
+            String canonico = RecoveryCodes.normalize(c);
+            assertNotNull(canonico);
+            // minúsculas, espaços e hífens a mais ou a menos dão o mesmo código
+            assertEquals(canonico, RecoveryCodes.normalize(c.toLowerCase().replace("-", " ")));
+            assertEquals(64, RecoveryCodes.hash(canonico).length());
+        }
+        assertNull(RecoveryCodes.normalize("123456"), "código TOTP não é código de recuperação");
+        assertNull(RecoveryCodes.normalize("AAAA-AAAA-AAAA-AAA1"), "1 não existe no alfabeto Base32");
+        assertNull(RecoveryCodes.normalize(null));
+        assertNotEquals(RecoveryCodes.hash("AAAAAAAAAAAAAAAA"), RecoveryCodes.hash("AAAAAAAAAAAAAAAB"));
+    }
 }

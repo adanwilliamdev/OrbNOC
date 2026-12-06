@@ -14,7 +14,7 @@ public class UserRepository {
 
     private static final String COLUMNS =
             "id, username, email, password_hash, role, is_active, created_at, last_login, "
-                    + "token_version, totp_secret_encrypted, totp_enabled";
+                    + "token_version, totp_secret_encrypted, totp_enabled, totp_last_step";
 
     private static final RowMapper<User> MAPPER = UserRepository::map;
 
@@ -37,6 +37,7 @@ public class UserRepository {
         u.setTokenVersion(rs.getInt("token_version"));
         u.setTotpSecretEncrypted(rs.getString("totp_secret_encrypted"));
         u.setTotpEnabled(rs.getBoolean("totp_enabled"));
+        u.setTotpLastStep(Rows.longOrNull(rs, "totp_last_step"));
         return u;
     }
 
@@ -86,7 +87,9 @@ public class UserRepository {
             jdbc.update(
                     "UPDATE users SET username = ?, email = ?, password_hash = ?, role = ?, is_active = ?, "
                             + "created_at = ?, last_login = ?, totp_secret_encrypted = ?, totp_enabled = ? WHERE id = ?",
-                    // token_version fica de fora de propósito: só bumpTokenVersion() o altera (atômico)
+                    // token_version e totp_last_step ficam de fora de propósito: só bumpTokenVersion() e
+                    // claimTotpStep()/clearTotpStep() os alteram (atômicos), então um objeto desatualizado
+                    // em memória nunca desfaz uma revogação nem reabre um código TOTP já usado
                     u.getUsername(), u.getEmail(), u.getPasswordHash(), u.getRole(), u.isActive(),
                     Rows.ts(u.getCreatedAt()), Rows.ts(u.getLastLogin()),
                     u.getTotpSecretEncrypted(), u.isTotpEnabled(), u.getId());
@@ -103,6 +106,22 @@ public class UserRepository {
                 "UPDATE users SET token_version = token_version + 1 WHERE id = ? RETURNING token_version",
                 Integer.class, userId);
         return v == null ? 0 : v;
+    }
+
+    /**
+     * Marca o passo TOTP como usado, só se for maior que o último aceito. {@code false} = replay (ou
+     * corrida perdida para outra requisição com o mesmo código). Atômico no banco.
+     */
+    public boolean claimTotpStep(Long userId, long step) {
+        return jdbc.update(
+                        "UPDATE users SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)",
+                        step, userId, step)
+                == 1;
+    }
+
+    /** Esquece o último passo (segredo novo ou 2FA removido). */
+    public void clearTotpStep(Long userId) {
+        jdbc.update("UPDATE users SET totp_last_step = NULL WHERE id = ?", userId);
     }
 
     public User saveAndFlush(User u) {

@@ -30,12 +30,19 @@ public class AuthService {
     private final UserRepository users;
     private final SessionRepository sessions;
     private final OrbNocProperties props;
+    private final SessionCache cache;
 
-    public AuthService(TokenService tokens, UserRepository users, SessionRepository sessions, OrbNocProperties props) {
+    public AuthService(
+            TokenService tokens,
+            UserRepository users,
+            SessionRepository sessions,
+            OrbNocProperties props,
+            SessionCache cache) {
         this.tokens = tokens;
         this.users = users;
         this.sessions = sessions;
         this.props = props;
+        this.cache = cache;
     }
 
     /** Usuário logado e ativo, ou {@code null}. O resultado fica em cache na requisição. */
@@ -56,15 +63,21 @@ public class AuthService {
      * senha ou ativar o 2FA incrementa {@code token_version} e derruba todos os tokens antigos) e,
      * quando o token traz um {@code sid}, que a sessão individual ainda exista (o logout a remove).
      * Tokens sem {@code sid} são anteriores às sessões por login e valem até expirar.
+     *
+     * <p>O resultado positivo fica uns poucos segundos em {@link SessionCache}: revogações feitas
+     * nesta réplica o esvaziam na hora; as de outra réplica chegam em até {@code AUTH_CACHE_SECONDS}.
      */
     public User userFromSession(TokenService.Session session) {
         if (session == null) return null;
+        User cached = cache.get(session.userId(), session.tokenVersion(), session.sid());
+        if (cached != null) return cached;
         User user = users.findById(session.userId())
                 .filter(User::isActive)
                 .filter(u -> u.getTokenVersion() == session.tokenVersion())
                 .orElse(null);
         if (user == null) return null;
         if (session.sid() != null && !sessions.isActive(session.sid(), user.getId(), Instant.now())) return null;
+        cache.put(session.userId(), session.tokenVersion(), session.sid(), user);
         return user;
     }
 

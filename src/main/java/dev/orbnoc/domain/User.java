@@ -27,6 +27,9 @@ public class User {
 
     private boolean totpEnabled;
 
+    /** Último passo TOTP aceito (anti-replay); só o repositório o altera, de forma atômica. */
+    private Long totpLastStep;
+
     public User() {}
 
     public Long getId() { return id; }
@@ -61,5 +64,26 @@ public class User {
 
     public boolean isTotpEnabled() { return totpEnabled; }
     public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
+
+    public Long getTotpLastStep() { return totpLastStep; }
+    public void setTotpLastStep(Long totpLastStep) { this.totpLastStep = totpLastStep; }
+
+    /** Cópia rasa (todos os campos são imutáveis ou primitivos): o cache entrega cópias, nunca a instância guardada. */
+    public User copy() {
+        User c = new User();
+        c.id = id;
+        c.username = username;
+        c.email = email;
+        c.passwordHash = passwordHash;
+        c.role = role;
+        c.active = active;
+        c.createdAt = createdAt;
+        c.lastLogin = lastLogin;
+        c.tokenVersion = tokenVersion;
+        c.totpSecretEncrypted = totpSecretEncrypted;
+        c.totpEnabled = totpEnabled;
+        c.totpLastStep = totpLastStep;
+        return c;
+    }
 
 }

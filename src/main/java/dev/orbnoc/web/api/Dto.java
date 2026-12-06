@@ -28,10 +28,12 @@ public final class Dto {
             String role,
             @JsonProperty("is_active") boolean active,
             Instant createdAt,
-            Instant lastLogin) {
+            Instant lastLogin,
+            boolean totpEnabled) {
         public static UserAdminOut from(User u) {
             return new UserAdminOut(
-                    u.getId(), u.getUsername(), u.getEmail(), u.getRole(), u.isActive(), u.getCreatedAt(), u.getLastLogin());
+                    u.getId(), u.getUsername(), u.getEmail(), u.getRole(), u.isActive(), u.getCreatedAt(), u.getLastLogin(),
+                    u.isTotpEnabled());
         }
     }
 

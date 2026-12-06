@@ -108,3 +108,7 @@ orbnoc:
   # Com várias réplicas, só a que obtém o advisory lock do PostgreSQL executa o monitor.
   leader-lock-enabled: ${LEADER_LOCK_ENABLED:true}
   notification-attempts: ${NOTIFICATION_ATTEMPTS:3}
+  # Cache do usuário/sessão por requisição (e no handshake do WebSocket). Revogações feitas nesta
+  # réplica valem na hora; as feitas em outra réplica levam até este tempo para chegar aqui.
+  # 0 desliga o cache.
+  auth-cache-seconds: ${AUTH_CACHE_SECONDS:5}

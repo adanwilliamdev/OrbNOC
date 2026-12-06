@@ -58,6 +58,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
             "orbnoc.worker-enabled=false",
             "orbnoc.public-url=http://localhost:8080",
             "orbnoc.allow-private-networks=true",
+            // sem cache de sessão: vários testes alteram users/user_sessions direto no banco e esperam efeito imediato
+            "orbnoc.auth-cache-seconds=0",
             "management.server.port=-1"
         })
 @AutoConfigureMockMvc

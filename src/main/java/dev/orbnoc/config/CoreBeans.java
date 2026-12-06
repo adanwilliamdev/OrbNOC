@@ -6,6 +6,7 @@ import dev.orbnoc.core.DatabaseConnection;
 import dev.orbnoc.core.DiagnosticsService;
 import dev.orbnoc.core.Prober;
 import dev.orbnoc.core.RateLimiter;
+import dev.orbnoc.repo.RateLimitRepository;
 import dev.orbnoc.core.SecretBox;
 import dev.orbnoc.core.TokenService;
 import javax.sql.DataSource;
@@ -59,8 +60,9 @@ public class CoreBeans {
     }
 
     @Bean
-    RateLimiter rateLimiter() {
-        return new RateLimiter();
+    RateLimiter rateLimiter(RateLimitRepository store) {
+        // Janelas no PostgreSQL: valem para todas as réplicas e sobrevivem a restart.
+        return new RateLimiter(store);
     }
 
     @Bean

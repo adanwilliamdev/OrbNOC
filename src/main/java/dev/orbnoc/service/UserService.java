@@ -2,11 +2,13 @@ package dev.orbnoc.service;
 
 import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.core.RateLimiter;
+import dev.orbnoc.core.RecoveryCodes;
 import dev.orbnoc.core.SecretBox;
 import dev.orbnoc.core.Totp;
 import dev.orbnoc.domain.AccessLog;
 import dev.orbnoc.domain.User;
 import dev.orbnoc.repo.AccessLogRepository;
+import dev.orbnoc.repo.RecoveryCodeRepository;
 import dev.orbnoc.repo.SessionRepository;
 import dev.orbnoc.repo.UserRepository;
 import dev.orbnoc.web.api.ApiException;
@@ -20,6 +22,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Login, registro e administração de usuários. */
 @Service
@@ -32,6 +37,9 @@ public class UserService {
     private final RateLimiter limiter;
     private final OrbNocProperties props;
     private final SecretBox secretBox;
+    private final RecoveryCodeRepository recoveryCodes;
+    private final SessionCache sessionCache;
+    private final TransactionTemplate tx;
     /** Hash de mentira usado para gastar o mesmo tempo quando o usuário não existe. */
     private final String dummyHash;
 
@@ -42,7 +50,10 @@ public class UserService {
             PasswordEncoder encoder,
             RateLimiter limiter,
             OrbNocProperties props,
-            SecretBox secretBox) {
+            SecretBox secretBox,
+            RecoveryCodeRepository recoveryCodes,
+            SessionCache sessionCache,
+            TransactionTemplate tx) {
         this.users = users;
         this.accessLogs = accessLogs;
         this.sessions = sessions;
@@ -50,6 +61,9 @@ public class UserService {
         this.limiter = limiter;
         this.props = props;
         this.secretBox = secretBox;
+        this.recoveryCodes = recoveryCodes;
+        this.sessionCache = sessionCache;
+        this.tx = tx;
         this.dummyHash = encoder.encode("orbnoc-dummy-password");
     }
 
@@ -98,8 +112,7 @@ public class UserService {
             if (totpCode == null || totpCode.isBlank()) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "Informe o código de verificação em duas etapas");
             }
-            String secret = user.getTotpSecretEncrypted() == null ? null : secretBox.decrypt(user.getTotpSecretEncrypted());
-            if (!Totp.verify(secret, totpCode, Instant.now())) {
+            if (!secondFactorAccepted(user, totpCode, ip)) {
                 registerLoginFailure(pairKey, userKey, ipKey);
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "Código de verificação inválido");
             }
@@ -121,12 +134,13 @@ public class UserService {
     // ---- senha própria e segundo fator -----------------------------------------------------------
 
     /** Troca a própria senha e invalida todas as outras sessões; devolve o usuário atualizado (nova versão de token). */
-    public User changePassword(User user, String currentPassword, String newPassword, String ip) {
+    public User changePassword(User current, String currentPassword, String newPassword, String ip) {
         Validate.require(currentPassword != null && !currentPassword.isEmpty(), "Informe a senha atual");
-        String key = "pwchange:" + user.getId();
+        String key = "pwchange:" + current.getId();
         if (limiter.isBlocked(key, props.loginMaxAttempts())) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Muitas tentativas; tente mais tarde");
         }
+        User user = reload(current.getId()); // o objeto da requisição pode vir do cache: grava a partir do banco
         if (!verify(user.getPasswordHash(), currentPassword)) {
             limiter.hit(key, props.loginWindowSeconds());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Senha atual incorreta");
@@ -137,44 +151,166 @@ public class UserService {
         user.setPasswordHash(hash(newPassword));
         users.save(user);
         users.bumpTokenVersion(user.getId());
+        evictAfterCommit(user.getId());
         audit(user.getId(), "password_change", null, ip);
         return users.findById(user.getId()).orElse(user);
     }
 
+    // ---- 2FA (TOTP + códigos de recuperação) ---------------------------------------------------------
+
     /** Gera um segredo TOTP novo (ainda inativo) e devolve o segredo e a URI para o aplicativo autenticador. */
-    public Map<String, Object> startTotpSetup(User user, String ip) {
+    public Map<String, Object> startTotpSetup(User current, String ip) {
+        User user = reload(current.getId());
         Validate.require(!user.isTotpEnabled(), "A verificação em duas etapas já está ativa");
         String secret = Totp.newSecret();
         user.setTotpSecretEncrypted(secretBox.encrypt(secret));
         users.save(user);
+        users.clearTotpStep(user.getId()); // segredo novo: o contador começa do zero
         audit(user.getId(), "totp_setup", null, ip);
         return Map.of("secret", secret, "otpauth_uri", Totp.uri("OrbNOC", user.getUsername(), secret));
     }
 
-    public void enableTotp(User user, String code, String ip) {
+    /**
+     * Ativa o 2FA e devolve os códigos de recuperação, que só aparecem agora (no banco fica o hash).
+     * Sessões abertas antes do 2FA deixam de valer.
+     */
+    public List<String> enableTotp(User current, String code, String ip) {
+        String key = totpManageKey(current.getId());
+        checkTotpManageLimit(key);
+        User user = reload(current.getId());
+        Validate.require(!user.isTotpEnabled(), "A verificação em duas etapas já está ativa");
         Validate.require(user.getTotpSecretEncrypted() != null, "Inicie a configuração antes de ativar");
-        Validate.require(totpMatches(user, code), "Código de verificação inválido");
-        user.setTotpEnabled(true);
-        users.save(user);
-        users.bumpTokenVersion(user.getId()); // sessões abertas antes do 2FA deixam de valer
+        if (!totpAccepted(user, code)) {
+            limiter.hit(key, props.loginWindowSeconds());
+            Validate.require(false, "Código de verificação inválido");
+        }
+        limiter.clear(key);
+        List<String> codes = tx.execute(status -> {
+            user.setTotpEnabled(true);
+            users.save(user);
+            users.bumpTokenVersion(user.getId()); // sessões abertas antes do 2FA deixam de valer
+            return storeNewRecoveryCodes(user.getId());
+        });
+        evictAfterCommit(user.getId());
         audit(user.getId(), "totp_enable", null, ip);
+        return codes;
     }
 
-    public void disableTotp(User user, String password, String code, String ip) {
+    /** Desativa o 2FA. Exige a senha e um segundo fator (código do app ou de recuperação). */
+    public void disableTotp(User current, String password, String code, String ip) {
+        String key = totpManageKey(current.getId());
+        checkTotpManageLimit(key);
+        User user = reload(current.getId());
         Validate.require(user.isTotpEnabled(), "A verificação em duas etapas não está ativa");
-        if (!verify(user.getPasswordHash(), password == null ? "" : password) || !totpMatches(user, code)) {
+        if (!verify(user.getPasswordHash(), password == null ? "" : password) || !secondFactorAccepted(user, code, ip)) {
+            limiter.hit(key, props.loginWindowSeconds());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Senha ou código de verificação inválidos");
         }
-        user.setTotpEnabled(false);
-        user.setTotpSecretEncrypted(null);
-        users.save(user);
-        users.bumpTokenVersion(user.getId());
+        limiter.clear(key);
+        tx.executeWithoutResult(status -> {
+            clearTotp(user);
+            users.bumpTokenVersion(user.getId());
+        });
+        evictAfterCommit(user.getId());
         audit(user.getId(), "totp_disable", null, ip);
     }
 
-    private boolean totpMatches(User user, String code) {
+    /** Gera um conjunto novo de códigos de recuperação; os anteriores (usados ou não) deixam de valer. */
+    public List<String> regenerateRecoveryCodes(User current, String password, String code, String ip) {
+        String key = totpManageKey(current.getId());
+        checkTotpManageLimit(key);
+        User user = reload(current.getId());
+        Validate.require(user.isTotpEnabled(), "A verificação em duas etapas não está ativa");
+        if (!verify(user.getPasswordHash(), password == null ? "" : password) || !secondFactorAccepted(user, code, ip)) {
+            limiter.hit(key, props.loginWindowSeconds());
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Senha ou código de verificação inválidos");
+        }
+        limiter.clear(key);
+        List<String> codes = tx.execute(status -> storeNewRecoveryCodes(user.getId()));
+        audit(user.getId(), "totp_recovery_regenerate", null, ip);
+        return codes;
+    }
+
+    /**
+     * Admin remove o 2FA de outro usuário (quem perdeu o celular e os códigos de recuperação). Derruba
+     * as sessões dele; no próximo login ele entra só com a senha e pode ativar o 2FA de novo.
+     */
+    public User resetTotp(Long adminId, Long userId) {
+        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("Usuário não encontrado"));
+        if (user.getId().equals(adminId)) {
+            throw ApiException.conflict("Para a própria conta, use a desativação normal do 2FA");
+        }
+        Validate.require(user.isTotpEnabled() || user.getTotpSecretEncrypted() != null,
+                "A verificação em duas etapas não está ativa");
+        tx.executeWithoutResult(status -> {
+            clearTotp(user);
+            users.bumpTokenVersion(user.getId());
+        });
+        evictAfterCommit(user.getId());
+        return users.findById(userId).orElse(user);
+    }
+
+    /** Remove segredo, passo e códigos de recuperação do usuário (também usado na recuperação por ADMIN_FORCE_RESET). */
+    public void clearTotp(User user) {
+        user.setTotpEnabled(false);
+        user.setTotpSecretEncrypted(null);
+        users.save(user);
+        users.clearTotpStep(user.getId());
+        recoveryCodes.deleteAll(user.getId());
+    }
+
+    private List<String> storeNewRecoveryCodes(Long userId) {
+        List<String> codes = RecoveryCodes.generate(RecoveryCodes.COUNT);
+        recoveryCodes.replaceAll(userId, codes.stream().map(c -> RecoveryCodes.hash(RecoveryCodes.normalize(c))).toList());
+        return codes;
+    }
+
+    /** Enable/disable/regenerar dividem um só orçamento de tentativas por usuário (o mesmo do login). */
+    private static String totpManageKey(Long userId) {
+        return "totp-manage:" + userId;
+    }
+
+    private void checkTotpManageLimit(String key) {
+        if (limiter.isBlocked(key, props.loginMaxAttempts())) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Muitas tentativas; tente mais tarde");
+        }
+    }
+
+    /**
+     * Segundo fator no login e em operações sensíveis: código do aplicativo (6 dígitos) ou código de
+     * recuperação (16 caracteres, uso único). O formato decide qual dos dois conferir.
+     */
+    private boolean secondFactorAccepted(User user, String code, String ip) {
+        if (code == null) return false;
+        String recovery = RecoveryCodes.normalize(code);
+        if (recovery == null) return totpAccepted(user, code);
+        if (!recoveryCodes.consume(user.getId(), RecoveryCodes.hash(recovery))) return false;
+        audit(user.getId(), "totp_recovery_used", "restantes=" + recoveryCodes.countUnused(user.getId()), ip);
+        return true;
+    }
+
+    /**
+     * Código TOTP válido <em>e ainda não usado</em>: o passo que casou precisa ser maior que o último
+     * aceito (gravado de forma atômica), então o mesmo código não vale duas vezes na janela de ±30 s.
+     */
+    private boolean totpAccepted(User user, String code) {
         String secret = user.getTotpSecretEncrypted() == null ? null : secretBox.decrypt(user.getTotpSecretEncrypted());
-        return Totp.verify(secret, code, Instant.now());
+        long step = Totp.matchingStep(secret, code, Instant.now());
+        return step >= 0 && users.claimTotpStep(user.getId(), step);
+    }
+
+    /** Descarta o cache de sessões do usuário depois do commit (antes dele, uma leitura concorrente repopularia o cache velho). */
+    private void evictAfterCommit(Long userId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    sessionCache.evictUser(userId);
+                }
+            });
+        } else {
+            sessionCache.evictUser(userId);
+        }
     }
 
     /** Cadastros por IP por hora (o registro só existe com REGISTRATION_ENABLED=true). */
@@ -203,6 +339,7 @@ public class UserService {
         } else {
             users.bumpTokenVersion(user.getId());
         }
+        evictAfterCommit(user.getId());
         log(user.getId(), "logout", ip);
     }
 
@@ -270,6 +407,7 @@ public class UserService {
         if (password != null || deactivating || (role != null && !role.equals(previousRole))) {
             users.bumpTokenVersion(user.getId());
         }
+        evictAfterCommit(user.getId());
         return saved;
     }
 
@@ -282,5 +420,6 @@ public class UserService {
             throw ApiException.conflict("Não é possível remover o último admin");
         }
         users.delete(user);
+        evictAfterCommit(user.getId());
     }
 }

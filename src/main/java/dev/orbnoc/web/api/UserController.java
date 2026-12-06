@@ -62,6 +62,15 @@ public class UserController {
         return Dto.UserAdminOut.from(patched);
     }
 
+    /** Remove o 2FA de outro usuário (perdeu o celular e os códigos de recuperação) e derruba as sessões dele. */
+    @DeleteMapping("/{id}/2fa")
+    Map<String, Object> resetTotp(@PathVariable Long id, HttpServletRequest request) {
+        User admin = auth.requireAdmin(request);
+        users.resetTotp(admin.getId(), id);
+        users.audit(admin.getId(), "admin.user_2fa_reset", "usuário " + id, AuthService.clientIp(request));
+        return Map.of("success", true);
+    }
+
     @DeleteMapping("/{id}")
     Map<String, Object> delete(@PathVariable Long id, HttpServletRequest request) {
         User admin = auth.requireAdmin(request);

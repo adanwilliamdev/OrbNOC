@@ -39,19 +39,30 @@ public final class Totp {
 
     /** Confere o código aceitando 1 passo de tolerância para cada lado (relógios levemente fora). */
     public static boolean verify(String secret, String code, Instant now) {
-        if (secret == null || code == null) return false;
+        return matchingStep(secret, code, now) >= 0;
+    }
+
+    /**
+     * Passo (contador de 30 s) em que o código confere, ou {@code -1}. Quem usa o código para
+     * autenticar deve gravar esse passo e recusar qualquer código de passo menor ou igual ao último
+     * aceito: sem isso o mesmo código valeria por até ~90 s e poderia ser reaproveitado por quem o
+     * observou (ombro, phishing em tempo real, log).
+     */
+    public static long matchingStep(String secret, String code, Instant now) {
+        if (secret == null || code == null) return -1;
         String clean = code.replace(" ", "");
-        if (clean.length() != DIGITS) return false;
+        if (clean.length() != DIGITS) return -1;
         byte[] key = decode(secret);
-        if (key == null) return false;
+        if (key == null) return -1;
         long counter = now.getEpochSecond() / STEP_SECONDS;
-        boolean match = false;
+        long matched = -1;
         for (long c = counter - 1; c <= counter + 1; c++) {
             // sem curto-circuito: tempo de resposta não depende de qual janela acertou
-            match |= MessageDigest.isEqual(
+            boolean hit = MessageDigest.isEqual(
                     codeForCounter(key, c).getBytes(StandardCharsets.US_ASCII), clean.getBytes(StandardCharsets.US_ASCII));
+            if (hit) matched = c;
         }
-        return match;
+        return matched;
     }
 
     private static String codeForCounter(byte[] key, long counter) {

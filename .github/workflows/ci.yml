@@ -2,9 +2,12 @@ name: CI
 
 # Pinagem de actions: o ideal é SHA completo de commit com o comentário "# vX.Y.Z". Os SHAs não
 # puderam ser verificados (sem acesso à API do GitHub ao escrever este arquivo) e NÃO foram
-# inventados: as actions seguem pela tag, marcadas com "TODO(sha)". Para fixar, rode por action:
-#   gh api repos/<dono>/<repo>/git/ref/tags/<tag> --jq .object   (se type=tag, desreferencie com git/tags/<sha>)
-# O Dependabot (github-actions) mantém os SHAs atualizados depois de fixados.
+# inventados: as actions seguem pela tag, marcadas com "TODO(sha)". Para fixar tudo de uma vez
+# (precisa de `gh auth login`; o script resolve cada tag pela API e desreferencia tags anotadas):
+#   sh ops/pin-actions.sh --dry-run    # mostra o diff
+#   sh ops/pin-actions.sh              # aplica
+# Depois de fixar, apague este bloco e adicione um passo `sh ops/pin-actions.sh --check` ao CI para
+# barrar actions novas sem SHA. O Dependabot (github-actions) mantém os SHAs atualizados.
 on:
   push:
     branches: [main]

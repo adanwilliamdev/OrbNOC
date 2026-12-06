@@ -4,6 +4,7 @@ import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.core.HostRejectedException;
 import dev.orbnoc.core.ProbeResult;
 import dev.orbnoc.core.Prober;
+import dev.orbnoc.core.RateLimiter;
 import dev.orbnoc.domain.Device;
 import dev.orbnoc.domain.Event;
 import dev.orbnoc.repo.AccessLogRepository;
@@ -70,6 +71,7 @@ public class MonitorWorker {
     private final Notifier notifier;
     private final TargetPolicy policy;
     private final LeaderLock leader;
+    private final RateLimiter rateLimiter;
     private final TransactionTemplate tx;
     private final Timer roundTimer;
     private final Counter skippedTicks;
@@ -107,6 +109,7 @@ public class MonitorWorker {
             Notifier notifier,
             TargetPolicy policy,
             LeaderLock leader,
+            RateLimiter rateLimiter,
             MeterRegistry meters,
             TransactionTemplate tx) {
         this.props = props;
@@ -123,6 +126,7 @@ public class MonitorWorker {
         this.notifier = notifier;
         this.policy = policy;
         this.leader = leader;
+        this.rateLimiter = rateLimiter;
         this.tx = tx;
         this.roundTimer = Timer.builder("orbnoc.monitor.round.duration")
                 .description("Duração de cada rodada de checagens")
@@ -294,6 +298,7 @@ public class MonitorWorker {
         int e = events.deleteOlderThan(now.minus(Duration.ofDays(props.eventsRetentionDays())));
         int a = accessLogs.deleteOlderThan(now.minus(Duration.ofDays(props.accessLogRetentionDays())));
         int s = sessions.deleteExpired(now);
+        rateLimiter.purgeExpired(); // janelas de rate limit vencidas (tabela rate_limits)
         if (m + h + e + a + s > 0) {
             log.info("Retenção: {} métricas, {} horárias, {} eventos, {} acessos, {} sessões vencidas removidos",
                     m, h, e, a, s);

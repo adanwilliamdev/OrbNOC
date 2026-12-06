@@ -6,6 +6,7 @@ import dev.orbnoc.service.AuthService;
 import dev.orbnoc.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -76,9 +77,19 @@ public class AuthController {
     Map<String, Object> totpEnable(
             @RequestBody Dto.TotpCodeIn body, HttpServletRequest request, HttpServletResponse response) {
         User user = auth.requireUser(request);
-        users.enableTotp(user, body.code(), AuthService.clientIp(request));
+        List<String> recoveryCodes = users.enableTotp(user, body.code(), AuthService.clientIp(request));
         auth.setSessionCookie(response, users.reload(user.getId()), AuthService.clientIp(request));
-        return Map.of("success", true);
+        // Os códigos de recuperação só aparecem aqui; guarde-os (no banco fica apenas o hash).
+        return Map.of("success", true, "recovery_codes", recoveryCodes);
+    }
+
+    /** Novo conjunto de códigos de recuperação (os anteriores deixam de valer). Exige senha e código. */
+    @PostMapping("/2fa/recovery-codes")
+    Map<String, Object> totpRecoveryCodes(@RequestBody Dto.TotpCodeIn body, HttpServletRequest request) {
+        User user = auth.requireUser(request);
+        List<String> codes =
+                users.regenerateRecoveryCodes(user, body.password(), body.code(), AuthService.clientIp(request));
+        return Map.of("success", true, "recovery_codes", codes);
     }
 
     @PostMapping("/2fa/disable")

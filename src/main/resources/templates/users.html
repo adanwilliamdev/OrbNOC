@@ -24,6 +24,7 @@
               <button type="button" class="btn btn-outline btn-xs" data-action="user-toggle" th:attr="data-id=${u.id()},data-active=${!u.active()}" th:text="${u.active()} ? 'Desativar' : 'Ativar'">Desativar</button>
               <button type="button" class="btn btn-outline btn-xs" data-action="user-role" th:attr="data-id=${u.id()},data-role=${u.role() == 'admin' ? 'user' : 'admin'}" th:text="${u.role() == 'admin'} ? 'Tornar usuário' : 'Tornar admin'">Tornar admin</button>
               <button type="button" class="btn btn-outline btn-xs" data-action="user-reset" th:attr="data-id=${u.id()},data-name=${u.username()}">Nova senha</button>
+              <button type="button" class="btn btn-outline btn-xs" data-action="user-2fa-reset" th:if="${u.totpEnabled() and u.id() != user.id}" th:attr="data-id=${u.id()},data-name=${u.username()}">Resetar 2FA</button>
               <button type="button" class="btn btn-danger btn-xs" data-action="user-delete" th:attr="data-id=${u.id()},data-name=${u.username()}">Remover</button>
             </td>
           </tr>

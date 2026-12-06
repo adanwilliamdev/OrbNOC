@@ -55,8 +55,10 @@ public class AdminBootstrap implements ApplicationRunner {
             existing.setRole("admin");
             existing.setActive(true);
             users.save(existing);
+            userService.clearTotp(existing); // quem perdeu o celular e os códigos de recuperação volta a entrar só com a senha
             users.bumpTokenVersion(existing.getId()); // a recuperação de acesso também derruba sessões antigas
-            log.warn("Senha do admin '{}' redefinida (ADMIN_FORCE_RESET). Remova a variável após o uso.", existing.getUsername());
+            log.warn("Senha e 2FA do admin '{}' redefinidos (ADMIN_FORCE_RESET). Remova a variável após o uso.",
+                    existing.getUsername());
         } else if (!existing.getUsername().equals(props.adminUsername())) {
             log.warn("O e-mail '{}' já pertence ao usuário '{}' (ADMIN_USERNAME='{}'); nenhum admin criado. "
                     + "Entre com '{}' ou use ADMIN_FORCE_RESET=true para redefinir a senha dele.",

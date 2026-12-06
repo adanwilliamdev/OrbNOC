@@ -143,7 +143,9 @@ class SessionRevocationIT extends IntegrationTestBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.detail").value("Código de verificação inválido"));
         postAs(null, "/api/auth/login",
-                        Map.of("username", "ana", "password", SENHA, "totp_code", Totp.code(segredo, Instant.now())))
+                        Map.of("username", "ana", "password", SENHA, "totp_code",
+                                // passo seguinte: o código usado no enable (passo atual) já foi gasto
+                                Totp.code(segredo, Instant.now().plusSeconds(30))))
                 .andExpect(status().isOk());
     }
 

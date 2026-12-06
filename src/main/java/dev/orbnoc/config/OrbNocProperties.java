@@ -47,7 +47,8 @@ public record OrbNocProperties(
         int dbLeakDetectionMs,
         int wsMaxConnectionsPerUser,
         boolean leaderLockEnabled,
-        int notificationAttempts) {
+        int notificationAttempts,
+        int authCacheSeconds) {
 
     public static final String DEV_JWT_SECRET = "dev-only-insecure-secret-change-me-0123456789";
 
@@ -70,6 +71,9 @@ public record OrbNocProperties(
         if (dbPoolSize < 2) throw new IllegalStateException("DB_POOL_SIZE deve ser pelo menos 2");
         if (wsMaxConnectionsPerUser < 1) throw new IllegalStateException("WS_MAX_CONNECTIONS_PER_USER deve ser pelo menos 1");
         if (notificationAttempts < 1) throw new IllegalStateException("NOTIFICATION_ATTEMPTS deve ser pelo menos 1");
+        if (authCacheSeconds < 0 || authCacheSeconds > 60) {
+            throw new IllegalStateException("AUTH_CACHE_SECONDS deve estar entre 0 (sem cache) e 60");
+        }
         try {
             CidrList.parse(userAllowedCidrs); // falha cedo se a lista de CIDRs estiver malformada
         } catch (IllegalArgumentException e) {
