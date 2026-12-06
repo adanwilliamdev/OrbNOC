@@ -52,4 +52,18 @@ class DiagnosticsParsingTest {
         assertEquals("jdbc:postgresql://h:5432/x", j.jdbcUrl());
         assertEquals("u", j.username());
     }
+
+    @Test
+    void preservaAValidacaoDoCertificadoNoSslmode() {
+        String base = "postgresql://u:p@h/db?sslmode=";
+        assertEquals("jdbc:postgresql://h:5432/db?sslmode=verify-full",
+                DatabaseConnection.parse(base + "verify-full", "", "", false).jdbcUrl());
+        assertEquals("jdbc:postgresql://h:5432/db?sslmode=verify-ca",
+                DatabaseConnection.parse(base + "verify-ca", "", "", false).jdbcUrl());
+        // DATABASE_SSL=true não pode enfraquecer um modo mais forte pedido na URL
+        assertEquals("jdbc:postgresql://h:5432/db?sslmode=verify-full",
+                DatabaseConnection.parse(base + "verify-full", "", "", true).jdbcUrl());
+        assertEquals("jdbc:postgresql://h:5432/db?sslmode=require",
+                DatabaseConnection.parse("postgresql://u:p@h/db", "", "", true).jdbcUrl());
+    }
 }

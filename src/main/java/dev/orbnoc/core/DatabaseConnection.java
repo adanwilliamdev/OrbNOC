@@ -37,21 +37,41 @@ public record DatabaseConnection(String jdbcUrl, String username, String passwor
 
         List<String> params = new ArrayList<>();
         boolean ssl = forceSsl;
+        String sslMode = "require";
         if (uri.getRawQuery() != null) {
             for (String pair : uri.getRawQuery().split("&")) {
                 if (pair.isEmpty()) continue;
                 String key = pair.contains("=") ? pair.substring(0, pair.indexOf('=')) : pair;
                 String value = pair.contains("=") ? pair.substring(pair.indexOf('=') + 1) : "";
                 if (key.equals("sslmode")) {
-                    if (value.equals("require") || value.equals("verify-ca") || value.equals("verify-full")) ssl = true;
+                    if (value.equals("require")) {
+                        ssl = true;
+                    } else if (value.equals("verify-ca") || value.equals("verify-full")) {
+                        // Preserva a validação do certificado: rebaixar para "require" abriria espaço para MITM.
+                        ssl = true;
+                        sslMode = strongest(sslMode, value);
+                    }
                 } else if (!key.equals("channel_binding")) {
                     params.add(pair);
                 }
             }
         }
-        if (ssl) params.add("sslmode=require");
+        if (ssl) params.add("sslmode=" + sslMode);
         String query = params.isEmpty() ? "" : "?" + String.join("&", params);
         return new DatabaseConnection("jdbc:postgresql://" + uri.getHost() + ":" + port + path + query, user, pass);
+    }
+
+    /** Entre dois modos de SSL, o que valida mais: require < verify-ca < verify-full. */
+    private static String strongest(String a, String b) {
+        return rank(a) >= rank(b) ? a : b;
+    }
+
+    private static int rank(String mode) {
+        return switch (mode) {
+            case "verify-full" -> 2;
+            case "verify-ca" -> 1;
+            default -> 0;
+        };
     }
 
     private static String decode(String value) {

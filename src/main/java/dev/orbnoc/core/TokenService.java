@@ -24,12 +24,20 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class TokenService {
 
-    /** Sessão decodificada; {@code tokenVersion} é 0 em tokens antigos, emitidos sem o claim. */
-    public record Session(long userId, long expiresAt, int tokenVersion) {}
+    /**
+     * Sessão decodificada; {@code tokenVersion} é 0 em tokens antigos, emitidos sem o claim, e
+     * {@code sid} (id da sessão individual) é {@code null} em tokens anteriores às sessões por login.
+     */
+    public record Session(long userId, long expiresAt, int tokenVersion, String sid) {
+        public Session(long userId, long expiresAt, int tokenVersion) {
+            this(userId, expiresAt, tokenVersion, null);
+        }
+    }
 
     private static final Pattern SUB = Pattern.compile("\"sub\"\\s*:\\s*\"(\\d{1,18})\"");
     private static final Pattern EXP = Pattern.compile("\"exp\"\\s*:\\s*(\\d{1,18})");
     private static final Pattern TV = Pattern.compile("\"tv\"\\s*:\\s*(\\d{1,9})");
+    private static final Pattern SID = Pattern.compile("\"sid\"\\s*:\\s*\"([0-9a-f]{32})\"");
     private static final Pattern KID = Pattern.compile("\"kid\"\\s*:\\s*\"([0-9a-f]{8})\"");
     private static final Base64.Encoder ENC = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder DEC = Base64.getUrlDecoder();
@@ -85,9 +93,18 @@ public final class TokenService {
         return create(userId, 0, issuedAt);
     }
 
+    /** Token de uma sessão individual: {@code sid} (32 hex) permite encerrar só esta sessão. */
+    public String create(long userId, int tokenVersion, String sid) {
+        return create(userId, tokenVersion, Instant.now().getEpochSecond(), sid);
+    }
+
     String create(long userId, int tokenVersion, long issuedAt) {
+        return create(userId, tokenVersion, issuedAt, null);
+    }
+
+    private String create(long userId, int tokenVersion, long issuedAt, String sid) {
         String claims = "{\"sub\":\"" + userId + "\",\"iat\":" + issuedAt + ",\"exp\":" + (issuedAt + ttlSeconds)
-                + ",\"tv\":" + tokenVersion + "}";
+                + ",\"tv\":" + tokenVersion + (sid == null ? "" : ",\"sid\":\"" + sid + "\"") + "}";
         String signingInput = headerPart + "." + ENC.encodeToString(claims.getBytes(StandardCharsets.UTF_8));
         return signingInput + "." + ENC.encodeToString(hmac(current, signingInput));
     }
@@ -110,7 +127,8 @@ public final class TokenService {
             if (expiresAt <= Instant.now().getEpochSecond()) return null;
             Matcher tv = TV.matcher(claims);
             int version = tv.find() ? Integer.parseInt(tv.group(1)) : 0;
-            return new Session(Long.parseLong(sub.group(1)), expiresAt, version);
+            Matcher sid = SID.matcher(claims);
+            return new Session(Long.parseLong(sub.group(1)), expiresAt, version, sid.find() ? sid.group(1) : null);
         } catch (IllegalArgumentException e) {
             return null;
         }

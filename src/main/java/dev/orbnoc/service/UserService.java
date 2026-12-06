@@ -7,6 +7,7 @@ import dev.orbnoc.core.Totp;
 import dev.orbnoc.domain.AccessLog;
 import dev.orbnoc.domain.User;
 import dev.orbnoc.repo.AccessLogRepository;
+import dev.orbnoc.repo.SessionRepository;
 import dev.orbnoc.repo.UserRepository;
 import dev.orbnoc.web.api.ApiException;
 import dev.orbnoc.web.api.Validate;
@@ -26,6 +27,7 @@ public class UserService {
 
     private final UserRepository users;
     private final AccessLogRepository accessLogs;
+    private final SessionRepository sessions;
     private final PasswordEncoder encoder;
     private final RateLimiter limiter;
     private final OrbNocProperties props;
@@ -36,12 +38,14 @@ public class UserService {
     public UserService(
             UserRepository users,
             AccessLogRepository accessLogs,
+            SessionRepository sessions,
             PasswordEncoder encoder,
             RateLimiter limiter,
             OrbNocProperties props,
             SecretBox secretBox) {
         this.users = users;
         this.accessLogs = accessLogs;
+        this.sessions = sessions;
         this.encoder = encoder;
         this.limiter = limiter;
         this.props = props;
@@ -188,9 +192,17 @@ public class UserService {
         return user;
     }
 
-    /** Sai e revoga o token: incrementa a versão, então a sessão (inclusive uma cópia do cookie) deixa de valer. */
-    public void logout(User user, String ip) {
-        users.bumpTokenVersion(user.getId());
+    /**
+     * Sai e revoga o token. Com {@code sid}, só esta sessão é removida (as dos outros dispositivos
+     * continuam); sem ele (token anterior às sessões individuais), a versão do token é incrementada
+     * e todas as sessões do usuário caem.
+     */
+    public void logout(User user, String sid, String ip) {
+        if (sid != null) {
+            sessions.delete(sid);
+        } else {
+            users.bumpTokenVersion(user.getId());
+        }
         log(user.getId(), "logout", ip);
     }
 

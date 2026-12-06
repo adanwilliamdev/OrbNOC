@@ -1,8 +1,10 @@
 package dev.orbnoc.service;
 
+import com.zaxxer.hikari.HikariDataSource;
 import dev.orbnoc.config.OrbNocProperties;
 import jakarta.annotation.PreDestroy;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -15,6 +17,10 @@ import org.springframework.stereotype.Component;
  * Eleição de líder entre réplicas via {@code pg_try_advisory_lock}: só quem segura o lock executa
  * o monitor, então duas réplicas não duplicam sondas nem eventos. O lock é da sessão do banco: se
  * a réplica morrer, a conexão cai e outra assume na próxima tentativa.
+ *
+ * <p>A sessão que segura o lock é uma conexão <em>dedicada</em>, fora do pool: uma conexão emprestada
+ * do Hikari por tempo indeterminado dispararia o aviso falso de vazamento (leak detection) e
+ * ocuparia uma vaga do pool, que já é pequeno.
  */
 @Component
 public class LeaderLock {
@@ -38,7 +44,7 @@ public class LeaderLock {
         try {
             if (connection != null && !connection.isClosed() && connection.isValid(2)) return true;
             closeQuietly();
-            Connection c = dataSource.getConnection();
+            Connection c = openDedicated();
             try (PreparedStatement ps = c.prepareStatement("SELECT pg_try_advisory_lock(?)")) {
                 ps.setLong(1, LOCK_KEY);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -58,6 +64,15 @@ public class LeaderLock {
         }
     }
 
+    /** Conexão própria com o mesmo banco do pool; sem Hikari (testes com outro DataSource), usa o DataSource. */
+    private Connection openDedicated() throws SQLException {
+        if (dataSource.isWrapperFor(HikariDataSource.class)) {
+            HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+            return DriverManager.getConnection(pool.getJdbcUrl(), pool.getUsername(), pool.getPassword());
+        }
+        return dataSource.getConnection();
+    }
+
     @PreDestroy
     synchronized void release() {
         closeQuietly();
@@ -66,7 +81,7 @@ public class LeaderLock {
     private void closeQuietly() {
         if (connection == null) return;
         try {
-            // A conexão volta ao pool (a sessão continua viva), então o lock precisa ser solto de forma explícita.
+            // Solta o lock de forma explícita (vale também no fallback em que a conexão veio do pool).
             if (!connection.isClosed() && connection.isValid(1)) {
                 try (PreparedStatement ps = connection.prepareStatement("SELECT pg_advisory_unlock(?)")) {
                     ps.setLong(1, LOCK_KEY);

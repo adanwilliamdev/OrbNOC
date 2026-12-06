@@ -125,4 +125,14 @@ class SecurityPrimitivesTest {
         String novo = Totp.newSecret();
         assertTrue(Totp.verify(novo, Totp.code(novo, Instant.now()), Instant.now()));
     }
+
+    @Test
+    void tokenCarregaOIdDaSessaoQuandoHa() {
+        TokenService tokens = new TokenService("segredo-de-teste-com-mais-de-32-caracteres", 3600);
+        String sid = "0123456789abcdef0123456789abcdef";
+        TokenService.Session s = tokens.parse(tokens.create(42, 5, sid));
+        assertEquals(sid, s.sid());
+        assertEquals(5, s.tokenVersion());
+        assertNull(tokens.parse(tokens.create(42, 5)).sid()); // token anterior às sessões individuais
+    }
 }

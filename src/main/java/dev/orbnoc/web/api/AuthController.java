@@ -34,22 +34,24 @@ public class AuthController {
 
     @PostMapping("/login")
     Dto.AuthOut login(@RequestBody Dto.LoginIn body, HttpServletRequest request, HttpServletResponse response) {
-        User user = users.login(body.username(), body.password(), body.totpCode(), AuthService.clientIp(request));
-        auth.setSessionCookie(response, user);
+        String ip = AuthService.clientIp(request);
+        User user = users.login(body.username(), body.password(), body.totpCode(), ip);
+        auth.setSessionCookie(response, user, ip);
         return Dto.AuthOut.of(user);
     }
 
     @PostMapping("/register")
     Dto.AuthOut register(@RequestBody Dto.RegisterIn body, HttpServletRequest request, HttpServletResponse response) {
-        User user = users.register(body.username(), body.email(), body.password(), AuthService.clientIp(request));
-        auth.setSessionCookie(response, user);
+        String ip = AuthService.clientIp(request);
+        User user = users.register(body.username(), body.email(), body.password(), ip);
+        auth.setSessionCookie(response, user, ip);
         return Dto.AuthOut.of(user);
     }
 
     @PostMapping("/logout")
     Map<String, Object> logout(HttpServletRequest request, HttpServletResponse response) {
         User user = auth.currentUserOrNull(request);
-        if (user != null) users.logout(user, AuthService.clientIp(request));
+        if (user != null) users.logout(user, auth.sessionIdOrNull(request), AuthService.clientIp(request));
         auth.clearSessionCookie(response);
         return Map.of("success", true);
     }
@@ -60,7 +62,7 @@ public class AuthController {
             @RequestBody Dto.PasswordChangeIn body, HttpServletRequest request, HttpServletResponse response) {
         User user = auth.requireUser(request);
         User updated = users.changePassword(user, body.currentPassword(), body.newPassword(), AuthService.clientIp(request));
-        auth.setSessionCookie(response, updated);
+        auth.setSessionCookie(response, updated, AuthService.clientIp(request));
         return Map.of("success", true);
     }
 
@@ -75,7 +77,7 @@ public class AuthController {
             @RequestBody Dto.TotpCodeIn body, HttpServletRequest request, HttpServletResponse response) {
         User user = auth.requireUser(request);
         users.enableTotp(user, body.code(), AuthService.clientIp(request));
-        auth.setSessionCookie(response, users.reload(user.getId()));
+        auth.setSessionCookie(response, users.reload(user.getId()), AuthService.clientIp(request));
         return Map.of("success", true);
     }
 
@@ -84,7 +86,7 @@ public class AuthController {
             @RequestBody Dto.TotpCodeIn body, HttpServletRequest request, HttpServletResponse response) {
         User user = auth.requireUser(request);
         users.disableTotp(user, body.password(), body.code(), AuthService.clientIp(request));
-        auth.setSessionCookie(response, users.reload(user.getId()));
+        auth.setSessionCookie(response, users.reload(user.getId()), AuthService.clientIp(request));
         return Map.of("success", true);
     }
 

@@ -210,6 +210,23 @@ public class DeviceRepository {
         return d;
     }
 
+    /**
+     * Atualiza só a configuração (o que o usuário edita), sem tocar no estado gravado pelo monitor
+     * (status, latências, falhas...). Assim uma edição concorrente com uma rodada de checagens não
+     * sobrescreve o resultado dela com valores antigos. {@code sla_breached} só é zerado quando o
+     * limite de latência é removido; fora isso continua sendo do monitor.
+     */
+    public void updateConfig(Device d) {
+        jdbc.update(
+                "UPDATE devices SET name = ?, ip = ?, location = ?, check_type = ?, port = ?, "
+                        + "interval_seconds = ?, failure_threshold = ?, sla_threshold_ms = ?, parent_id = ?, "
+                        + "maintenance_until = ?, "
+                        + "sla_breached = CASE WHEN ?::integer IS NULL THEN FALSE ELSE sla_breached END WHERE id = ?",
+                d.getName(), d.getIp(), d.getLocation(), d.getCheckType(), d.getPort(), d.getIntervalSeconds(),
+                d.getFailureThreshold(), d.getSlaThresholdMs(), d.getParentId(), Rows.ts(d.getMaintenanceUntil()),
+                d.getSlaThresholdMs(), d.getId());
+    }
+
     public Device saveAndFlush(Device d) {
         return save(d);
     }

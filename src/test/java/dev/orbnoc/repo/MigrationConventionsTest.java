@@ -33,7 +33,9 @@ class MigrationConventionsTest {
      * versão, acrescente-a aqui no mesmo PR: a partir daí ela não pode mais mudar.
      */
     private static final Map<Integer, String> PUBLICADAS =
-            Map.of(1, "5acdb27b9a419f8e3740251fa0656b3b9a848772e4fdb74e082f99dbe6a98afd");
+            Map.of(
+                    1, "5acdb27b9a419f8e3740251fa0656b3b9a848772e4fdb74e082f99dbe6a98afd",
+                    2, "0007420fb3a85d8437556f4c44778236190d6db301cd280bdca99ceca4d8a2de");
 
     private static Map<Integer, Path> migracoes() throws IOException {
         Map<Integer, Path> porVersao = new TreeMap<>();

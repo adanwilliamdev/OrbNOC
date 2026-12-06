@@ -247,7 +247,7 @@ Consulte também a [Política de Segurança](SECURITY.md).
 
 ### 🔐 Sessões, 2FA, alvos e alertas
 
-- **Sessões revogáveis**: o JWT leva `tv` (`users.token_version`). Logout, troca de senha, redefinição por admin, desativação e ativação/remoção do 2FA incrementam a versão e derrubam os tokens antigos (inclusive o WebSocket). Novo: `POST /api/auth/password` (`current_password`, `new_password`).
+- **Sessões revogáveis**: o JWT leva `tv` (`users.token_version`) e `sid` (uma linha em `user_sessions` por login). Troca de senha, redefinição por admin, desativação e ativação/remoção do 2FA incrementam a versão e derrubam todos os tokens antigos (inclusive o WebSocket); o logout remove só a sessão atual, sem deslogar os outros dispositivos. Tokens emitidos antes das sessões individuais (sem `sid`) valem até expirar e, nesse caso, o logout ainda derruba todas as sessões. Novo: `POST /api/auth/password` (`current_password`, `new_password`).
 - **2FA (TOTP)**: `POST /api/auth/2fa/setup` → `enable` (`code`) → `disable` (`password`, `code`). Com 2FA ativo, o login exige `totp_code`.
 - **Alvos por papel**: `USER_ALLOWED_CIDRS` limita as redes privadas que usuários comuns monitoram (monitores, `/ports`, `/traceroute`, ping); admins não são limitados. `MAX_DEVICES_PER_USER` e `MIN_INTERVAL_SECONDS` limitam abuso. O `NetGuard` agora trata NAT64, 6to4, Teredo e `fec0::/10`.
 - **Rotação de chaves**: defina a nova `JWT_SECRET`/`ENCRYPTION_KEY` e mova a antiga para `JWT_SECRET_PREVIOUS`/`ENCRYPTION_KEY_PREVIOUS`. Segredos cifrados passam a ter versão e `kid` (`v1.<kid>.…`) e são recifrados ao serem lidos.

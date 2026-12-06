@@ -17,3 +17,4 @@ target/
 !.env.example
 *.log
 .DS_Store
+*.args

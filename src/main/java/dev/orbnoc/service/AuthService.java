@@ -3,12 +3,16 @@ package dev.orbnoc.service;
 import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.core.TokenService;
 import dev.orbnoc.domain.User;
+import dev.orbnoc.repo.SessionRepository;
 import dev.orbnoc.repo.UserRepository;
 import dev.orbnoc.web.api.ApiException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HexFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -20,13 +24,17 @@ public class AuthService {
 
     private static final String USER_ATTR = "orbnoc.user";
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private final TokenService tokens;
     private final UserRepository users;
+    private final SessionRepository sessions;
     private final OrbNocProperties props;
 
-    public AuthService(TokenService tokens, UserRepository users, OrbNocProperties props) {
+    public AuthService(TokenService tokens, UserRepository users, SessionRepository sessions, OrbNocProperties props) {
         this.tokens = tokens;
         this.users = users;
+        this.sessions = sessions;
         this.props = props;
     }
 
@@ -44,15 +52,26 @@ public class AuthService {
     }
 
     /**
-     * Usuário ativo dono da sessão, desde que a versão do token ainda seja a do banco: trocar a
-     * senha ou encerrar as sessões incrementa {@code token_version} e derruba os tokens antigos.
+     * Usuário ativo dono da sessão, desde que a versão do token ainda seja a do banco (trocar a
+     * senha ou ativar o 2FA incrementa {@code token_version} e derruba todos os tokens antigos) e,
+     * quando o token traz um {@code sid}, que a sessão individual ainda exista (o logout a remove).
+     * Tokens sem {@code sid} são anteriores às sessões por login e valem até expirar.
      */
     public User userFromSession(TokenService.Session session) {
         if (session == null) return null;
-        return users.findById(session.userId())
+        User user = users.findById(session.userId())
                 .filter(User::isActive)
                 .filter(u -> u.getTokenVersion() == session.tokenVersion())
                 .orElse(null);
+        if (user == null) return null;
+        if (session.sid() != null && !sessions.isActive(session.sid(), user.getId(), Instant.now())) return null;
+        return user;
+    }
+
+    /** Id da sessão individual do cookie da requisição, ou {@code null} (sem cookie ou token antigo). */
+    public String sessionIdOrNull(HttpServletRequest request) {
+        TokenService.Session session = tokens.parse(tokenFrom(request));
+        return session == null ? null : session.sid();
     }
 
     public User requireUser(HttpServletRequest request) {
@@ -76,8 +95,14 @@ public class AuthService {
         return null;
     }
 
-    public void setSessionCookie(HttpServletResponse response, User user) {
-        ResponseCookie cookie = ResponseCookie.from(props.cookieName(), tokens.create(user.getId(), user.getTokenVersion()))
+    /** Abre uma sessão nova (linha em user_sessions) e a entrega no cookie httpOnly. */
+    public void setSessionCookie(HttpServletResponse response, User user, String ip) {
+        byte[] raw = new byte[16];
+        RANDOM.nextBytes(raw);
+        String sid = HexFormat.of().formatHex(raw);
+        sessions.create(sid, user.getId(), Instant.now().plusSeconds(tokens.ttlSeconds()), ip);
+        ResponseCookie cookie = ResponseCookie.from(
+                        props.cookieName(), tokens.create(user.getId(), user.getTokenVersion(), sid))
                 .maxAge(Duration.ofSeconds(tokens.ttlSeconds()))
                 .httpOnly(true)
                 .secure(props.secureCookie())

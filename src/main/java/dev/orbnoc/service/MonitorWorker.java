@@ -12,6 +12,7 @@ import dev.orbnoc.repo.DeviceRepository.DueTarget;
 import dev.orbnoc.repo.EventRepository;
 import dev.orbnoc.repo.MetricHourlyRepository;
 import dev.orbnoc.repo.MetricRepository;
+import dev.orbnoc.repo.SessionRepository;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -61,6 +62,7 @@ public class MonitorWorker {
     private final MetricHourlyRepository hourly;
     private final EventRepository events;
     private final AccessLogRepository accessLogs;
+    private final SessionRepository sessions;
     private final CheckService checks;
     private final SlaService sla;
     private final Prober prober;
@@ -97,6 +99,7 @@ public class MonitorWorker {
             MetricHourlyRepository hourly,
             EventRepository events,
             AccessLogRepository accessLogs,
+            SessionRepository sessions,
             CheckService checks,
             SlaService sla,
             Prober prober,
@@ -112,6 +115,7 @@ public class MonitorWorker {
         this.hourly = hourly;
         this.events = events;
         this.accessLogs = accessLogs;
+        this.sessions = sessions;
         this.checks = checks;
         this.sla = sla;
         this.prober = prober;
@@ -289,6 +293,10 @@ public class MonitorWorker {
         int h = hourly.deleteOlderThan(now.minus(Duration.ofDays(props.hourlyRetentionDays())));
         int e = events.deleteOlderThan(now.minus(Duration.ofDays(props.eventsRetentionDays())));
         int a = accessLogs.deleteOlderThan(now.minus(Duration.ofDays(props.accessLogRetentionDays())));
-        if (m + h + e + a > 0) log.info("Retenção: {} métricas, {} horárias, {} eventos, {} acessos removidos", m, h, e, a);
+        int s = sessions.deleteExpired(now);
+        if (m + h + e + a + s > 0) {
+            log.info("Retenção: {} métricas, {} horárias, {} eventos, {} acessos, {} sessões vencidas removidos",
+                    m, h, e, a, s);
+        }
     }
 }

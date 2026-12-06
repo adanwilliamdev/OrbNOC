@@ -142,7 +142,8 @@ public class DeviceService {
             d.setPort(null);
         }
         try {
-            return devices.saveAndFlush(d);
+            devices.updateConfig(d);
+            return devices.findById(d.getId()).orElse(d);
         } catch (DataIntegrityViolationException e) {
             throw ApiException.conflict("Já existe um dispositivo com este host");
         }
@@ -160,8 +161,8 @@ public class DeviceService {
         Device d = get(userId, id);
         if (thresholdMs != null) Validate.range(thresholdMs, "Limite de latência", 1, 60000);
         d.setSlaThresholdMs(thresholdMs);
-        if (thresholdMs == null) d.setSlaBreached(false);
-        return devices.save(d);
+        devices.updateConfig(d);
+        return devices.findById(d.getId()).orElse(d);
     }
 
     /** Histórico: até 24 h usa amostras brutas; acima disso, agregados por hora. */

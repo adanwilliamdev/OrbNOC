@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.orbnoc.core.TokenService;
 import dev.orbnoc.core.Totp;
 import dev.orbnoc.domain.User;
 import dev.orbnoc.support.IntegrationTestBase;
@@ -31,6 +32,42 @@ class SessionRevocationIT extends IntegrationTestBase {
         getAs(sessao, "/api/auth/me").andExpect(status().isOk());
 
         postAs(sessao, "/api/auth/logout", null).andExpect(status().isOk());
+
+        getAs(sessao, "/api/auth/me").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutEncerraSoEstaSessaoENaoAsDeOutrosDispositivos() throws Exception {
+        createUser("ana", SENHA, "user");
+        Cookie celular = loginAs("ana", SENHA);
+        Cookie notebook = loginAs("ana", SENHA);
+
+        postAs(celular, "/api/auth/logout", null).andExpect(status().isOk());
+
+        getAs(celular, "/api/auth/me").andExpect(status().isUnauthorized());
+        getAs(notebook, "/api/auth/me").andExpect(status().isOk());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM user_sessions", Long.class));
+    }
+
+    @Test
+    void tokenAnteriorAsSessoesIndividuaisAindaValeELogoutDerrubaTodosComoAntes() throws Exception {
+        User ana = createUser("ana", SENHA, "user");
+        Cookie moderno = loginAs("ana", SENHA);
+        Cookie legado = new Cookie(
+                props.cookieName(), new TokenService(props.jwtSecret(), 3600).create(ana.getId(), ana.getTokenVersion()));
+        getAs(legado, "/api/auth/me").andExpect(status().isOk());
+
+        postAs(legado, "/api/auth/logout", null).andExpect(status().isOk());
+
+        getAs(legado, "/api/auth/me").andExpect(status().isUnauthorized());
+        getAs(moderno, "/api/auth/me").andExpect(status().isUnauthorized()); // sem sid, a versão do token é incrementada
+    }
+
+    @Test
+    void sessaoVencidaNoBancoNaoAutentica() throws Exception {
+        createUser("ana", SENHA, "user");
+        Cookie sessao = loginAs("ana", SENHA);
+        jdbc.update("UPDATE user_sessions SET expires_at = now() - interval '1 minute'");
 
         getAs(sessao, "/api/auth/me").andExpect(status().isUnauthorized());
     }
