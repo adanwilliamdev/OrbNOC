@@ -1,8 +1,10 @@
 package dev.orbnoc.service;
 
 import dev.orbnoc.config.OrbNocProperties;
+import dev.orbnoc.core.DiagnosticsService;
 import dev.orbnoc.core.HostRejectedException;
 import dev.orbnoc.core.NetGuard;
+import dev.orbnoc.core.ServiceProbes;
 import dev.orbnoc.domain.Device;
 import dev.orbnoc.domain.MetricHourly;
 import dev.orbnoc.repo.DeviceRepository;
@@ -60,19 +62,28 @@ public class DeviceService {
         return parsed;
     }
 
+    /** Tipos de checagem aceitos. icmp/tcp são sondas de rede; os demais, de serviço. */
+    public static final java.util.Set<String> CHECK_TYPES = java.util.Set.of("icmp", "tcp", "http", "https", "ssl", "dns");
+
+    /**
+     * Como {@link #checkTarget(Long, String)}, mas a checagem de DNS vigia um nome (não um endereço
+     * alcançável), então só a sintaxe é validada e o nome não passa pela política de alvos.
+     */
+    public String checkTarget(Long userId, String host, String checkType) {
+        if ("dns".equals(checkType)) return NetGuard.parseHost(host);
+        return checkTarget(userId, host);
+    }
+
     public Device create(Long userId, Dto.DeviceCreateIn in) {
         String name = Validate.text(in.name(), "Nome", 1, 255);
         if (devices.countByUserId(userId) >= props.maxDevicesPerUser()) {
             throw ApiException.unprocessable("Limite de " + props.maxDevicesPerUser() + " dispositivos por usuário atingido");
         }
-        String ip = checkTarget(userId, in.ip());
-        String location = Validate.optionalText(in.location(), "Local", 255);
         String checkType = in.checkType() == null ? "icmp" : in.checkType();
-        Validate.require("icmp".equals(checkType) || "tcp".equals(checkType), "Tipo de checagem inválido");
+        Validate.require(CHECK_TYPES.contains(checkType), "Tipo de checagem inválido");
+        String ip = checkTarget(userId, in.ip(), checkType);
+        String location = Validate.optionalText(in.location(), "Local", 255);
         Integer port = in.port();
-        if ("tcp".equals(checkType)) {
-            Validate.require(port != null, "Informe a porta para checagem TCP");
-        }
         if (port != null) Validate.range(port, "Porta", 1, 65535);
         int interval = in.intervalSeconds() == null ? 30 : Validate.range(in.intervalSeconds(), "Intervalo", props.minIntervalSeconds(), 3600);
         int threshold = in.failureThreshold() == null ? 3 : Validate.range(in.failureThreshold(), "Limite de falhas", 1, 20);
@@ -85,10 +96,18 @@ public class DeviceService {
         d.setIp(ip);
         d.setLocation(location);
         d.setCheckType(checkType);
-        d.setPort("tcp".equals(checkType) ? port : null);
+        d.setPort(port);
         d.setIntervalSeconds(interval);
         d.setFailureThreshold(threshold);
         d.setSlaThresholdMs(sla);
+        d.setHttpPath(in.httpPath());
+        d.setExpectedStatus(in.expectedStatus());
+        d.setKeyword(in.keyword());
+        d.setDnsRecordType(in.dnsRecordType());
+        d.setDnsExpected(in.dnsExpected());
+        d.setCertWarnDays(in.certWarnDays());
+        d.setGroupName(Validate.optionalText(in.groupName(), "Grupo", 100));
+        normalize(d);
         try {
             return devices.saveAndFlush(d);
         } catch (DataIntegrityViolationException e) {
@@ -102,12 +121,19 @@ public class DeviceService {
         Device d = get(userId, id);
         if (body.containsKey("name")) d.setName(Validate.text(str(body.get("name")), "Nome", 1, 255));
         if (body.containsKey("location")) d.setLocation(Validate.optionalText(str(body.get("location")), "Local", 255));
-        if (body.containsKey("ip")) d.setIp(checkTarget(userId, str(body.get("ip"))));
         if (body.containsKey("check_type")) {
             String type = str(body.get("check_type"));
-            Validate.require("icmp".equals(type) || "tcp".equals(type), "Tipo de checagem inválido");
+            Validate.require(CHECK_TYPES.contains(type), "Tipo de checagem inválido");
             d.setCheckType(type);
         }
+        if (body.containsKey("ip")) d.setIp(checkTarget(userId, str(body.get("ip")), d.getCheckType()));
+        if (body.containsKey("http_path")) d.setHttpPath(str(body.get("http_path")));
+        if (body.containsKey("expected_status")) d.setExpectedStatus(str(body.get("expected_status")));
+        if (body.containsKey("keyword")) d.setKeyword(str(body.get("keyword")));
+        if (body.containsKey("dns_record_type")) d.setDnsRecordType(str(body.get("dns_record_type")));
+        if (body.containsKey("dns_expected")) d.setDnsExpected(str(body.get("dns_expected")));
+        if (body.containsKey("cert_warn_days")) d.setCertWarnDays(integer(body.get("cert_warn_days")));
+        if (body.containsKey("group_name")) d.setGroupName(Validate.optionalText(str(body.get("group_name")), "Grupo", 100));
         if (body.containsKey("port")) {
             Integer port = integer(body.get("port"));
             if (port != null) Validate.range(port, "Porta", 1, 65535);
@@ -136,11 +162,7 @@ public class DeviceService {
         if (body.containsKey("maintenance_until")) {
             d.setMaintenanceUntil(maintenance(body.get("maintenance_until")));
         }
-        if ("tcp".equals(d.getCheckType())) {
-            Validate.require(d.getPort() != null, "Informe a porta para checagem TCP");
-        } else {
-            d.setPort(null);
-        }
+        normalize(d);
         try {
             devices.updateConfig(d);
             return devices.findById(d.getId()).orElse(d);
@@ -193,6 +215,63 @@ public class DeviceService {
         p.put("min_latency", h.getMinLatency());
         p.put("max_latency", h.getMaxLatency());
         return p;
+    }
+
+    /**
+     * Valida os campos específicos do tipo de checagem e zera os que não se aplicam, para o banco
+     * nunca guardar (nem a unicidade considerar) configuração de outro tipo.
+     */
+    static void normalize(Device d) {
+        String type = d.getCheckType();
+        boolean web = "http".equals(type) || "https".equals(type);
+        boolean tls = "https".equals(type) || "ssl".equals(type);
+        if (d.getPort() != null) Validate.range(d.getPort(), "Porta", 1, 65535);
+        switch (type) {
+            case "tcp" -> Validate.require(d.getPort() != null, "Informe a porta para checagem TCP");
+            case "http", "https", "ssl" -> { /* porta opcional: 80 / 443 por padrão */ }
+            default -> d.setPort(null);
+        }
+
+        if (web) {
+            String path = d.getHttpPath() == null || d.getHttpPath().isBlank() ? "/" : d.getHttpPath().strip();
+            Validate.require(ServiceProbes.validPath(path), "Caminho: comece com / e use só caracteres de URL (até 512)");
+            d.setHttpPath(path);
+            String status = d.getExpectedStatus() == null || d.getExpectedStatus().isBlank() ? null : d.getExpectedStatus().strip();
+            Validate.require(status == null || ServiceProbes.validStatusSpec(status),
+                    "Status esperado: use 200, 200-299 ou uma lista como 200-299,301");
+            d.setExpectedStatus(status);
+            String keyword = Validate.optionalText(d.getKeyword(), "Palavra-chave", 255);
+            Validate.require(keyword == null || keyword.chars().noneMatch(Character::isISOControl),
+                    "Palavra-chave: sem caracteres de controle");
+            d.setKeyword(keyword);
+        } else {
+            d.setHttpPath(null);
+            d.setExpectedStatus(null);
+            d.setKeyword(null);
+        }
+
+        if (tls) {
+            Integer warn = d.getCertWarnDays();
+            if (warn == null && "ssl".equals(type)) warn = 14; // a checagem de certificado existe para avisar
+            if (warn != null) Validate.range(warn, "Aviso de certificado (dias)", 1, 365);
+            d.setCertWarnDays(warn);
+        } else {
+            d.setCertWarnDays(null);
+            d.setCertDaysLeft(null);
+            d.setCertAlerted(false);
+        }
+
+        if ("dns".equals(type)) {
+            String record = d.getDnsRecordType() == null || d.getDnsRecordType().isBlank()
+                    ? "A"
+                    : d.getDnsRecordType().strip().toUpperCase(java.util.Locale.ROOT);
+            Validate.require(DiagnosticsService.RECORD_TYPES.contains(record), "Tipo de registro DNS não suportado");
+            d.setDnsRecordType(record);
+            d.setDnsExpected(Validate.optionalText(d.getDnsExpected(), "Valor esperado", 255));
+        } else {
+            d.setDnsRecordType(null);
+            d.setDnsExpected(null);
+        }
     }
 
     /** {@code null} encerra a manutenção; senão um instante ISO-8601 no futuro, de até 30 dias. */
