@@ -66,14 +66,25 @@ public final class Dto {
             Instant lastStatusChange,
             Instant createdAt,
             Long parentId,
-            Instant maintenanceUntil) {
+            Instant maintenanceUntil,
+            String httpPath,
+            String expectedStatus,
+            String keyword,
+            String dnsRecordType,
+            String dnsExpected,
+            Integer certWarnDays,
+            Integer certDaysLeft,
+            Integer lastHttpStatus,
+            String groupName) {
         public static DeviceOut from(Device d) {
             return new DeviceOut(
                     d.getId(), d.getName(), d.getIp(), d.getLocation(), d.getCheckType(), d.getPort(),
                     d.getIntervalSeconds(), d.getFailureThreshold(), d.getSlaThresholdMs(), d.isSlaBreached(),
                     d.getStatus(), d.getLatency(), d.getAvgLatency(), d.getMinLatency(), d.getMaxLatency(),
                     d.getJitter(), d.getPacketLoss(), d.getLastError(), d.getLastCheck(), d.getLastStatusChange(),
-                    d.getCreatedAt(), d.getParentId(), d.getMaintenanceUntil());
+                    d.getCreatedAt(), d.getParentId(), d.getMaintenanceUntil(), d.getHttpPath(),
+                    d.getExpectedStatus(), d.getKeyword(), d.getDnsRecordType(), d.getDnsExpected(),
+                    d.getCertWarnDays(), d.getCertDaysLeft(), d.getLastHttpStatus(), d.getGroupName());
         }
     }
 
@@ -98,6 +109,9 @@ public final class Dto {
 
     public record TelegramOut(boolean enabled, String chatId, boolean botTokenSet, Boolean testSent, String testError) {}
 
+    /** Estado do webhook; a URL nunca é devolvida (pode conter o segredo do canal). */
+    public record WebhookOut(boolean enabled, String flavor, boolean urlSet, Boolean testSent, String testError) {}
+
     // ---- entrada -----------------------------------------------------------------------------
 
     public record LoginIn(String username, String password, String totpCode) {}
@@ -118,11 +132,36 @@ public final class Dto {
             Integer port,
             Integer intervalSeconds,
             Integer failureThreshold,
-            Integer slaThresholdMs) {}
+            Integer slaThresholdMs,
+            String httpPath,
+            String expectedStatus,
+            String keyword,
+            String dnsRecordType,
+            String dnsExpected,
+            Integer certWarnDays,
+            String groupName) {
+
+        /** Forma curta (ICMP/TCP), mantida para quem cria dispositivos sem os campos novos. */
+        public DeviceCreateIn(
+                String name,
+                String ip,
+                String location,
+                String checkType,
+                Integer port,
+                Integer intervalSeconds,
+                Integer failureThreshold,
+                Integer slaThresholdMs) {
+            this(name, ip, location, checkType, port, intervalSeconds, failureThreshold, slaThresholdMs,
+                    null, null, null, null, null, null, null);
+        }
+    }
 
     public record PortCheckIn(Integer port) {}
 
     public record TelegramIn(Boolean enabled, String botToken, String chatId) {}
+
+    /** {@code flavor}: slack | discord | generic. */
+    public record WebhookIn(Boolean enabled, String url, String flavor) {}
 
     public record SlaConfigIn(Long deviceId, Integer thresholdMs) {}
 
