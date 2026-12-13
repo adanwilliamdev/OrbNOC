@@ -65,6 +65,7 @@ button { font: inherit; }
 .small { font-size: 12px; }
 .mono { font-family: var(--mono); font-size: 13px; }
 .text-bad { color: var(--bad); }
+.text-warn { color: var(--warn); }
 .empty { padding: 22px 0; text-align: center; color: var(--text-3); }
 .link { font-size: 13px; }
 .linklike { background: none; border: 0; padding: 0; color: var(--text); font-weight: 600; cursor: pointer; text-align: left; }
