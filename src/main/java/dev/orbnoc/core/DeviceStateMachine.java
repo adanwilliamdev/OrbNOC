@@ -27,7 +27,13 @@ public final class DeviceStateMachine {
     /** Histerese: a latência só "normaliza" abaixo deste percentual do limite (evita oscilar na borda). */
     public static final double SLA_RECOVERY_RATIO = 0.9;
 
-    /** kind: offline | recovered | sla_breach | sla_recovered; severity: error | success | warning | info. */
+    /** Certificado com poucos dias: abaixo disto o alerta sobe de "warning" para "error". */
+    public static final int CERT_CRITICAL_DAYS = 7;
+
+    /**
+     * kind: offline | recovered | sla_breach | sla_recovered | cert_expiring | cert_renewed;
+     * severity: error | success | warning | info.
+     */
     public record Transition(String kind, String severity, String message) {}
 
     private DeviceStateMachine() {}
@@ -98,6 +104,9 @@ public final class DeviceStateMachine {
             }
         }
 
+        if (result.httpStatus() != null) device.setLastHttpStatus(result.httpStatus());
+        certificate(device, result, transitions);
+
         Integer threshold = device.getSlaThresholdMs();
         Double latency = device.getLatency();
         if (threshold != null && threshold > 0 && result.ok() && latency != null) {
@@ -124,5 +133,29 @@ public final class DeviceStateMachine {
             device.setSlaBreached(false);
         }
         return transitions;
+    }
+
+    /** Alerta de certificado perto de vencer (abre uma vez, fecha quando renovado). */
+    private static void certificate(Device device, ProbeResult result, List<Transition> transitions) {
+        Integer left = result.certDaysLeft();
+        if (left != null) device.setCertDaysLeft(left);
+        Integer warn = device.getCertWarnDays();
+        if (warn == null || warn <= 0) {
+            device.setCertAlerted(false);
+            return;
+        }
+        if (left == null) return; // esta sonda não leu o certificado; mantém o estado atual
+        if (left <= warn && !device.isCertAlerted()) {
+            device.setCertAlerted(true);
+            String severity = left <= CERT_CRITICAL_DAYS ? "error" : "warning";
+            String message = left < 0
+                    ? "Certificado SSL expirado há " + (-left) + (left == -1 ? " dia." : " dias.")
+                    : "Certificado SSL expira em " + left + (left == 1 ? " dia." : " dias.");
+            transitions.add(new Transition("cert_expiring", severity, message));
+        } else if (left > warn && device.isCertAlerted()) {
+            device.setCertAlerted(false);
+            transitions.add(new Transition(
+                    "cert_renewed", "success", "Certificado SSL renovado: " + left + " dias restantes."));
+        }
     }
 }
