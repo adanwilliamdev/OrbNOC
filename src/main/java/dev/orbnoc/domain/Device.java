@@ -56,6 +56,37 @@ public class Device {
     /** Alertas silenciados (manutenção) até este instante; a checagem continua normalmente. */
     private Instant maintenanceUntil;
 
+
+    /** Caminho da URL nas checagens http/https (ex.: {@code /saude}); nulo nos demais tipos. */
+    private String httpPath;
+
+    /** Status HTTP aceitos, ex.: {@code 200-299,301}; nulo = 200-399. */
+    private String expectedStatus;
+
+    /** Texto que precisa aparecer no corpo da resposta (http/https). */
+    private String keyword;
+
+    /** Tipo de registro consultado na checagem dns (A, AAAA, CNAME, MX, TXT, NS). */
+    private String dnsRecordType;
+
+    /** Valor que a resposta DNS precisa conter; nulo = basta responder. */
+    private String dnsExpected;
+
+    /** Avisa quando o certificado tiver este número de dias (ou menos) para vencer. */
+    private Integer certWarnDays;
+
+    /** Dias restantes do certificado na última checagem que o leu. */
+    private Integer certDaysLeft;
+
+    /** Já existe um alerta de certificado aberto (evita repetir a cada rodada). */
+    private boolean certAlerted = false;
+
+    /** Último status HTTP recebido. */
+    private Integer lastHttpStatus;
+
+    /** Agrupamento livre (ex.: "Filial SP", "Produção"). */
+    private String groupName;
+
     public Device() {}
 
     public Long getId() { return id; }
@@ -132,6 +163,37 @@ public class Device {
 
     public Instant getMaintenanceUntil() { return maintenanceUntil; }
     public void setMaintenanceUntil(Instant maintenanceUntil) { this.maintenanceUntil = maintenanceUntil; }
+
+
+    public String getHttpPath() { return httpPath; }
+    public void setHttpPath(String httpPath) { this.httpPath = httpPath; }
+
+    public String getExpectedStatus() { return expectedStatus; }
+    public void setExpectedStatus(String expectedStatus) { this.expectedStatus = expectedStatus; }
+
+    public String getKeyword() { return keyword; }
+    public void setKeyword(String keyword) { this.keyword = keyword; }
+
+    public String getDnsRecordType() { return dnsRecordType; }
+    public void setDnsRecordType(String dnsRecordType) { this.dnsRecordType = dnsRecordType; }
+
+    public String getDnsExpected() { return dnsExpected; }
+    public void setDnsExpected(String dnsExpected) { this.dnsExpected = dnsExpected; }
+
+    public Integer getCertWarnDays() { return certWarnDays; }
+    public void setCertWarnDays(Integer certWarnDays) { this.certWarnDays = certWarnDays; }
+
+    public Integer getCertDaysLeft() { return certDaysLeft; }
+    public void setCertDaysLeft(Integer certDaysLeft) { this.certDaysLeft = certDaysLeft; }
+
+    public boolean isCertAlerted() { return certAlerted; }
+    public void setCertAlerted(boolean certAlerted) { this.certAlerted = certAlerted; }
+
+    public Integer getLastHttpStatus() { return lastHttpStatus; }
+    public void setLastHttpStatus(Integer lastHttpStatus) { this.lastHttpStatus = lastHttpStatus; }
+
+    public String getGroupName() { return groupName; }
+    public void setGroupName(String groupName) { this.groupName = groupName; }
 
     public boolean inMaintenance(Instant now) {
         return maintenanceUntil != null && maintenanceUntil.isAfter(now);
