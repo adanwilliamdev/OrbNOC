@@ -72,7 +72,7 @@ class DeviceApiIT extends IntegrationTestBase {
     @Test
     void rejeitaDadosInvalidos() throws Exception {
         criacaoInvalida(Map.of("name", "x", "ip", "10.0.0.3", "check_type", "tcp"), "Informe a porta para checagem TCP");
-        criacaoInvalida(Map.of("name", "x", "ip", "10.0.0.3", "check_type", "http"), "Tipo de checagem inválido");
+        criacaoInvalida(Map.of("name", "x", "ip", "10.0.0.3", "check_type", "ftp"), "Tipo de checagem inválido");
         criacaoInvalida(Map.of("name", "x", "ip", "10.0.0.3", "interval_seconds", 1), "Intervalo: deve estar entre 5 e 3600");
         criacaoInvalida(
                 Map.of("name", "x", "ip", "10.0.0.3", "failure_threshold", 21), "Limite de falhas: deve estar entre 1 e 20");
@@ -241,5 +241,93 @@ class DeviceApiIT extends IntegrationTestBase {
         postAs(ana, "/api/devices/" + id + "/check-port", Map.of("port", 70000))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.detail").value("Porta: deve estar entre 1 e 65535"));
+    }
+
+    // ---- tipos de serviço: http, https, ssl, dns -----------------------------------------------
+
+    @Test
+    void criaMonitorHttpComPadroesEConfiguracaoPropria() throws Exception {
+        postAs(ana, "/api/devices", Map.of(
+                        "name", "Site", "ip", "10.0.0.20", "check_type", "http",
+                        "expected_status", "200-299", "keyword", "ok", "group_name", "Produção"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.check_type").value("http"))
+                .andExpect(jsonPath("$.http_path").value("/"))
+                .andExpect(jsonPath("$.expected_status").value("200-299"))
+                .andExpect(jsonPath("$.keyword").value("ok"))
+                .andExpect(jsonPath("$.group_name").value("Produção"));
+    }
+
+    @Test
+    void mesmoHostPodeTerChecagensDeTiposDiferentes() throws Exception {
+        createDevice(ana, "Ping", "10.0.0.21", 3);
+        postAs(ana, "/api/devices", Map.of("name", "Web", "ip", "10.0.0.21", "check_type", "https"))
+                .andExpect(status().isCreated());
+        postAs(ana, "/api/devices", Map.of("name", "Cert", "ip", "10.0.0.21", "check_type", "ssl"))
+                .andExpect(status().isCreated());
+        postAs(ana, "/api/devices", Map.of("name", "API", "ip", "10.0.0.21", "check_type", "https", "http_path", "/api"))
+                .andExpect(status().isCreated());
+
+        postAs(ana, "/api/devices", Map.of("name", "Web de novo", "ip", "10.0.0.21", "check_type", "https"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Já existe um dispositivo com este host"));
+        assertEquals(4, contar("SELECT count(*) FROM devices WHERE user_id = 1"));
+    }
+
+    @Test
+    void rejeitaConfiguracaoInvalidaDosTiposDeServico() throws Exception {
+        criacaoInvalida(
+                Map.of("name", "x", "ip", "10.0.0.22", "check_type", "http", "http_path", "saude"),
+                "Caminho: comece com / e use só caracteres de URL (até 512)");
+        criacaoInvalida(
+                Map.of("name", "x", "ip", "10.0.0.22", "check_type", "http", "expected_status", "2xx"),
+                "Status esperado: use 200, 200-299 ou uma lista como 200-299,301");
+        criacaoInvalida(
+                Map.of("name", "x", "ip", "10.0.0.22", "check_type", "ssl", "cert_warn_days", 0),
+                "Aviso de certificado (dias): deve estar entre 1 e 365");
+        criacaoInvalida(
+                Map.of("name", "x", "ip", "exemplo.com", "check_type", "dns", "dns_record_type", "XYZ"),
+                "Tipo de registro DNS não suportado");
+        assertEquals(0, contar("SELECT count(*) FROM devices"));
+    }
+
+    @Test
+    void checagemDeCertificadoAvisaComQuatorzeDiasPorPadrao() throws Exception {
+        postAs(ana, "/api/devices", Map.of("name", "Cert", "ip", "10.0.0.23", "check_type", "ssl"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cert_warn_days").value(14));
+    }
+
+    @Test
+    void dnsVigiaUmNomeSemPassarPelaPoliticaDeAlvos() throws Exception {
+        postAs(ana, "/api/devices", Map.of(
+                        "name", "DNS do site", "ip", "exemplo.com", "check_type", "dns",
+                        "dns_record_type", "a", "dns_expected", "203.0.113.7"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dns_record_type").value("A"))
+                .andExpect(jsonPath("$.dns_expected").value("203.0.113.7"));
+    }
+
+    @Test
+    void camposDeOutroTipoNaoSaoGravados() throws Exception {
+        postAs(ana, "/api/devices", Map.of(
+                        "name", "Ping", "ip", "10.0.0.24", "keyword", "x", "http_path", "/x", "dns_expected", "y"))
+                .andExpect(status().isCreated());
+        assertEquals(0, contar("SELECT count(*) FROM devices WHERE keyword IS NOT NULL OR http_path IS NOT NULL "
+                + "OR dns_expected IS NOT NULL"));
+    }
+
+    @Test
+    void trocarOTipoNoPatchRevalidaEZeraOQueNaoSeAplica() throws Exception {
+        long id = createDevice(ana, "Web", "10.0.0.25", 3);
+        patchAs(ana, "/api/devices/" + id, Map.of("check_type", "http", "keyword", "ok", "group_name", "Filial"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.http_path").value("/"))
+                .andExpect(jsonPath("$.keyword").value("ok"))
+                .andExpect(jsonPath("$.group_name").value("Filial"));
+        patchAs(ana, "/api/devices/" + id, Map.of("check_type", "icmp"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.keyword").doesNotExist());
+        patchAs(ana, "/api/devices/" + id, Map.of("check_type", "tcp")).andExpect(status().isUnprocessableEntity());
     }
 }
