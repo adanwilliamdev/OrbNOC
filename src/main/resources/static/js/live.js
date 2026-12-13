@@ -648,6 +648,30 @@
       } catch (e) { showError('telegram-error', errorText(e)); }
       return dialog;
     },
+    async webhook() {
+      const dialog = openDialog('webhook-dialog');
+      const form = $('#webhook-form');
+      showError('webhook-error', '');
+      try {
+        const cfg = await api('/api/alerts/webhook');
+        form.elements.flavor.value = cfg.flavor || 'slack';
+        form.elements.enabled.checked = !!cfg.enabled;
+        form.elements.url.value = '';
+        form.elements.url.placeholder = cfg.url_set ? 'URL salva — deixe vazio para manter' : 'https://hooks.slack.com/services/...';
+        const status = $('#webhook-status');
+        status.hidden = false;
+        status.textContent = cfg.enabled ? 'Notificações ativas.' : 'Notificações desativadas.';
+      } catch (e) { showError('webhook-error', errorText(e)); }
+      return dialog;
+    },
+    async 'webhook-remove'() {
+      if (!(await confirmDialog({ title: 'Remover webhook', message: 'Os alertas deixam de ser enviados por webhook e a URL salva é apagada.', confirm: 'Remover', danger: true }))) return;
+      try {
+        await api('/api/alerts/webhook', { method: 'DELETE' });
+        toast('Webhook removido', 'ok');
+        closeDialog($('#webhook-form'));
+      } catch (e) { showError('webhook-error', errorText(e)); }
+    },
     async 'telegram-remove'() {
       if (!(await confirmDialog({ title: 'Remover Telegram', message: 'Os alertas deixam de ser enviados ao Telegram e o token salvo é apagado.', confirm: 'Remover', danger: true }))) return;
       try {
@@ -782,15 +806,24 @@
       event.preventDefault();
       showError('add-error', '');
       const v = formValues(form);
+      const web = v.check_type === 'http' || v.check_type === 'https';
       const body = {
         name: v.name, ip: v.ip, location: v.location || null, check_type: v.check_type,
-        port: v.check_type === 'tcp' ? intOrNull(v.port) : null,
+        port: ['tcp', 'http', 'https', 'ssl'].includes(v.check_type) ? intOrNull(v.port) : null,
         interval_seconds: intOrNull(v.interval_seconds), failure_threshold: intOrNull(v.failure_threshold),
         sla_threshold_ms: intOrNull(v.sla_threshold_ms),
+        http_path: web ? (v.http_path || null) : null,
+        expected_status: web ? (v.expected_status || null) : null,
+        keyword: web ? (v.keyword || null) : null,
+        cert_warn_days: ['https', 'ssl'].includes(v.check_type) ? intOrNull(v.cert_warn_days) : null,
+        dns_record_type: v.check_type === 'dns' ? v.dns_record_type : null,
+        dns_expected: v.check_type === 'dns' ? (v.dns_expected || null) : null,
+        group_name: v.group_name || null,
       };
       try {
         await api('/api/devices', { method: 'POST', body });
         form.reset();
+        syncCheckFields(form);
         form.hidden = true;
         toast('Dispositivo adicionado', 'ok');
         refreshFragments();
@@ -814,6 +847,20 @@
         else toast('Configuração salva', 'ok');
         if (r.test_sent !== false) closeDialog(form);
       } catch (e) { showError('telegram-error', errorText(e)); }
+    } else if (form.id === 'webhook-form') {
+      event.preventDefault();
+      showError('webhook-error', '');
+      const els = form.elements;
+      try {
+        const r = await api('/api/alerts/webhook', {
+          method: 'PUT',
+          body: { enabled: els.enabled.checked, url: els.url.value.trim() || null, flavor: els.flavor.value },
+        });
+        if (r.test_sent === true) toast('Webhook configurado — mensagem de teste enviada', 'ok');
+        else if (r.test_sent === false) showError('webhook-error', 'Salvo, mas o teste falhou: ' + (r.test_error || 'erro desconhecido'));
+        else toast('Configuração salva', 'ok');
+        if (r.test_sent !== false) closeDialog(form);
+      } catch (e) { showError('webhook-error', errorText(e)); }
     } else if (form.id === 'user-form') {
       event.preventDefault();
       showError('user-error', '');
@@ -850,10 +897,16 @@
     }
   });
 
+  // mostra só os campos que valem para o tipo de checagem escolhido (data-for="http https ...")
+  function syncCheckFields(form) {
+    const type = form.elements.check_type.value;
+    $$('[data-for]', form).forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(type); });
+  }
+
   document.addEventListener('change', (event) => {
     const select = event.target;
     if (select.name === 'check_type' && select.form && select.form.id === 'add-device-form') {
-      $$('[data-tcp-only]', select.form).forEach((el) => { el.hidden = select.value !== 'tcp'; });
+      syncCheckFields(select.form);
     }
   });
 
