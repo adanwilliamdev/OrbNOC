@@ -7,6 +7,7 @@ import dev.orbnoc.service.DeviceService;
 import dev.orbnoc.service.EventService;
 import dev.orbnoc.service.RealtimeHub;
 import dev.orbnoc.service.TelegramService;
+import dev.orbnoc.service.WebhookService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
@@ -27,14 +28,21 @@ public class AlertController {
     private final AuthService auth;
     private final EventService events;
     private final TelegramService telegram;
+    private final WebhookService webhook;
     private final DeviceService devices;
     private final RealtimeHub hub;
 
     public AlertController(
-            AuthService auth, EventService events, TelegramService telegram, DeviceService devices, RealtimeHub hub) {
+            AuthService auth,
+            EventService events,
+            TelegramService telegram,
+            WebhookService webhook,
+            DeviceService devices,
+            RealtimeHub hub) {
         this.auth = auth;
         this.events = events;
         this.telegram = telegram;
+        this.webhook = webhook;
         this.devices = devices;
         this.hub = hub;
     }
@@ -94,6 +102,24 @@ public class AlertController {
     @DeleteMapping("/telegram")
     Map<String, Object> deleteTelegram(HttpServletRequest request) {
         telegram.delete(auth.requireUser(request).getId());
+        return Map.of("success", true);
+    }
+
+    // ---- Webhook (Slack, Discord, JSON genérico) ---------------------------------------------------
+
+    @GetMapping("/webhook")
+    Dto.WebhookOut getWebhook(HttpServletRequest request) {
+        return webhook.get(auth.requireUser(request).getId());
+    }
+
+    @PutMapping("/webhook")
+    Dto.WebhookOut saveWebhook(@RequestBody Dto.WebhookIn body, HttpServletRequest request) {
+        return webhook.save(auth.requireUser(request).getId(), body);
+    }
+
+    @DeleteMapping("/webhook")
+    Map<String, Object> deleteWebhook(HttpServletRequest request) {
+        webhook.delete(auth.requireUser(request).getId());
         return Map.of("success", true);
     }
 }
