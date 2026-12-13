@@ -1,7 +1,6 @@
 package dev.orbnoc.service;
 
 import dev.orbnoc.config.OrbNocProperties;
-import dev.orbnoc.core.HostRejectedException;
 import dev.orbnoc.core.ProbeResult;
 import dev.orbnoc.core.Prober;
 import dev.orbnoc.core.RateLimiter;
@@ -69,7 +68,8 @@ public class MonitorWorker {
     private final Prober prober;
     private final RealtimeHub hub;
     private final Notifier notifier;
-    private final TargetPolicy policy;
+    private final ProbeRunner runner;
+    private final WebhookService webhooks;
     private final LeaderLock leader;
     private final RateLimiter rateLimiter;
     private final TransactionTemplate tx;
@@ -107,7 +107,8 @@ public class MonitorWorker {
             Prober prober,
             RealtimeHub hub,
             Notifier notifier,
-            TargetPolicy policy,
+            ProbeRunner runner,
+            WebhookService webhooks,
             LeaderLock leader,
             RateLimiter rateLimiter,
             MeterRegistry meters,
@@ -124,7 +125,8 @@ public class MonitorWorker {
         this.prober = prober;
         this.hub = hub;
         this.notifier = notifier;
-        this.policy = policy;
+        this.runner = runner;
+        this.webhooks = webhooks;
         this.leader = leader;
         this.rateLimiter = rateLimiter;
         this.tx = tx;
@@ -261,6 +263,7 @@ public class MonitorWorker {
             }
             Notifier.Target target = notifier.loadTarget(event.getUserId(), true);
             if (target != null) notifier.sendAsync(target, Notifier.format(device, event));
+            webhooks.notifyAsync(event.getUserId(), device, event);
         }
         long elapsed = System.nanoTime() - started;
         roundTimer.record(elapsed, TimeUnit.NANOSECONDS);
@@ -281,10 +284,11 @@ public class MonitorWorker {
 
     private ProbeResult probe(DueTarget target) {
         try {
-            String address = policy.resolve(target.ip(), target.ownerAdmin()).get(0);
-            return prober.probe(address, target.checkType(), target.port());
-        } catch (HostRejectedException e) {
-            return ProbeResult.fail(target.checkType(), target.port(), e.getMessage());
+            return runner.run(
+                    new ProbeRunner.Target(
+                            target.ip(), target.checkType(), target.port(), target.httpPath(), target.expectedStatus(),
+                            target.keyword(), target.dnsRecordType(), target.dnsExpected()),
+                    target.ownerAdmin());
         } catch (RuntimeException e) {
             log.warn("Erro ao sondar dispositivo {}: {}", target.id(), e.getClass().getSimpleName());
             return ProbeResult.fail(target.checkType(), target.port(), "erro interno na checagem");
