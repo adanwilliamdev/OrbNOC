@@ -171,4 +171,72 @@ class DeviceStateMachineTest {
         assertNotNull(d.getAvgLatency());
         assertTrue(d.getAvgLatency() > 1.0); // só as últimas 10 entram
     }
+
+    // ---- certificado -------------------------------------------------------------------------------
+
+    private static ProbeResult cert(int days) {
+        return new ProbeResult(true, 30.0, "ssl", 443, null, null, days);
+    }
+
+    private static Device sslDevice(Integer warnDays) {
+        Device d = device("online");
+        d.setCheckType("ssl");
+        d.setCertWarnDays(warnDays);
+        return d;
+    }
+
+    @Test
+    void certificadoPertoDeVencerAlertaUmaSoVez() {
+        Device d = sslDevice(14);
+        List<Transition> all = new ArrayList<>();
+        all.addAll(DeviceStateMachine.apply(d, cert(40), List.of(), NOW));
+        assertTrue(all.isEmpty());
+        all.addAll(DeviceStateMachine.apply(d, cert(10), List.of(), NOW));
+        all.addAll(DeviceStateMachine.apply(d, cert(9), List.of(), NOW));
+        assertEquals(List.of("cert_expiring"), kinds(all));
+        assertEquals("warning", all.get(0).severity());
+        assertTrue(d.isCertAlerted());
+        assertEquals(9, d.getCertDaysLeft());
+    }
+
+    @Test
+    void certificadoCriticoSobeParaErro() {
+        Device d = sslDevice(14);
+        List<Transition> t = DeviceStateMachine.apply(d, cert(3), List.of(), NOW);
+        assertEquals("error", t.get(0).severity());
+    }
+
+    @Test
+    void certificadoRenovadoFechaOAlerta() {
+        Device d = sslDevice(14);
+        DeviceStateMachine.apply(d, cert(5), List.of(), NOW);
+        List<Transition> t = DeviceStateMachine.apply(d, cert(89), List.of(), NOW);
+        assertEquals(List.of("cert_renewed"), kinds(t));
+        assertFalse(d.isCertAlerted());
+    }
+
+    @Test
+    void semLimiteConfiguradoNaoAlertaMasGuardaOsDias() {
+        Device d = sslDevice(null);
+        assertTrue(DeviceStateMachine.apply(d, cert(2), List.of(), NOW).isEmpty());
+        assertEquals(2, d.getCertDaysLeft());
+    }
+
+    @Test
+    void sondaQueNaoLeuOCertificadoMantemOEstadoDoAlerta() {
+        Device d = sslDevice(14);
+        DeviceStateMachine.apply(d, cert(5), List.of(), NOW);
+        assertTrue(DeviceStateMachine.apply(d, FAIL, List.of(), NOW).isEmpty());
+        assertTrue(d.isCertAlerted());
+        assertEquals(5, d.getCertDaysLeft());
+    }
+
+    @Test
+    void guardaOUltimoStatusHttp() {
+        Device d = device("online");
+        d.setCheckType("http");
+        DeviceStateMachine.apply(d, new ProbeResult(false, null, "http", 80, "HTTP 503", 503, null), List.of(), NOW);
+        assertEquals(503, d.getLastHttpStatus());
+        assertEquals("HTTP 503", d.getLastError());
+    }
 }
