@@ -22,7 +22,9 @@ public class DeviceRepository {
     private static final String COLUMNS = "d.id, d.user_id, d.name, d.ip, d.location, d.check_type, d.port, "
             + "d.interval_seconds, d.failure_threshold, d.sla_threshold_ms, d.status, d.consecutive_failures, "
             + "d.sla_breached, d.latency, d.avg_latency, d.min_latency, d.max_latency, d.jitter, d.packet_loss, "
-            + "d.last_error, d.last_check, d.last_status_change, d.created_at, d.parent_id, d.maintenance_until";
+            + "d.last_error, d.last_check, d.last_status_change, d.created_at, d.parent_id, d.maintenance_until, d.http_path, d.expected_status, d.keyword, "
+            + "d.dns_record_type, d.dns_expected, d.cert_warn_days, d.cert_days_left, d.cert_alerted, "
+            + "d.last_http_status, d.group_name";
 
     private static final RowMapper<Device> MAPPER = DeviceRepository::map;
 
@@ -61,6 +63,16 @@ public class DeviceRepository {
         d.setCreatedAt(Rows.instant(rs, "created_at"));
         d.setParentId(Rows.longOrNull(rs, "parent_id"));
         d.setMaintenanceUntil(Rows.instant(rs, "maintenance_until"));
+        d.setHttpPath(rs.getString("http_path"));
+        d.setExpectedStatus(rs.getString("expected_status"));
+        d.setKeyword(rs.getString("keyword"));
+        d.setDnsRecordType(rs.getString("dns_record_type"));
+        d.setDnsExpected(rs.getString("dns_expected"));
+        d.setCertWarnDays(Rows.intOrNull(rs, "cert_warn_days"));
+        d.setCertDaysLeft(Rows.intOrNull(rs, "cert_days_left"));
+        d.setCertAlerted(rs.getBoolean("cert_alerted"));
+        d.setLastHttpStatus(Rows.intOrNull(rs, "last_http_status"));
+        d.setGroupName(rs.getString("group_name"));
         return d;
     }
 
@@ -86,7 +98,17 @@ public class DeviceRepository {
     }
 
     /** Dados mínimos para sondar um dispositivo; {@code ownerAdmin} define a política de alvos. */
-    public record DueTarget(Long id, String ip, String checkType, Integer port, boolean ownerAdmin) {}
+    public record DueTarget(
+            Long id,
+            String ip,
+            String checkType,
+            Integer port,
+            boolean ownerAdmin,
+            String httpPath,
+            String expectedStatus,
+            String keyword,
+            String dnsRecordType,
+            String dnsExpected) {}
 
     /**
      * Dispositivos vencidos de usuários ativos (os de usuários desativados deixam de ser monitorados).
@@ -95,14 +117,17 @@ public class DeviceRepository {
      */
     public List<DueTarget> findDue(Instant now, double tickSeconds) {
         return jdbc.query(
-                "SELECT d.id, d.ip, d.check_type, d.port, (u.role = 'admin') AS owner_admin "
+                "SELECT d.id, d.ip, d.check_type, d.port, (u.role = 'admin') AS owner_admin, d.http_path, "
+                        + "d.expected_status, d.keyword, d.dns_record_type, d.dns_expected "
                         + "FROM devices d JOIN users u ON u.id = d.user_id "
                         + "WHERE u.is_active AND (d.last_check IS NULL "
                         + "OR d.last_check <= ?::timestamptz - make_interval(secs => d.interval_seconds - ?)) "
                         + "ORDER BY d.id",
                 (rs, i) -> new DueTarget(
                         rs.getLong("id"), rs.getString("ip"), rs.getString("check_type"),
-                        Rows.intOrNull(rs, "port"), rs.getBoolean("owner_admin")),
+                        Rows.intOrNull(rs, "port"), rs.getBoolean("owner_admin"),
+                        rs.getString("http_path"), rs.getString("expected_status"), rs.getString("keyword"),
+                        rs.getString("dns_record_type"), rs.getString("dns_expected")),
                 Rows.ts(now), tickSeconds / 2);
     }
 
@@ -112,7 +137,8 @@ public class DeviceRepository {
         jdbc.batchUpdate(
                 "UPDATE devices SET status = ?, consecutive_failures = ?, sla_breached = ?, latency = ?, "
                         + "avg_latency = ?, min_latency = ?, max_latency = ?, jitter = ?, packet_loss = ?, "
-                        + "last_error = ?, last_check = ?, last_status_change = ? WHERE id = ?",
+                        + "last_error = ?, last_check = ?, last_status_change = ?, cert_days_left = ?, cert_alerted = ?, "
+                        + "last_http_status = ? WHERE id = ?",
                 new org.springframework.jdbc.core.BatchPreparedStatementSetter() {
                     @Override
                     public void setValues(java.sql.PreparedStatement ps, int i) throws SQLException {
@@ -129,7 +155,10 @@ public class DeviceRepository {
                         ps.setString(10, d.getLastError());
                         put(ps, 11, Rows.ts(d.getLastCheck()));
                         put(ps, 12, Rows.ts(d.getLastStatusChange()));
-                        ps.setLong(13, d.getId());
+                        put(ps, 13, d.getCertDaysLeft());
+                        ps.setBoolean(14, d.isCertAlerted());
+                        put(ps, 15, d.getLastHttpStatus());
+                        ps.setLong(16, d.getId());
                     }
 
                     @Override
@@ -184,15 +213,20 @@ public class DeviceRepository {
                     "INSERT INTO devices (user_id, name, ip, location, check_type, port, interval_seconds, "
                             + "failure_threshold, sla_threshold_ms, status, consecutive_failures, sla_breached, "
                             + "latency, avg_latency, min_latency, max_latency, jitter, packet_loss, last_error, "
-                            + "last_check, last_status_change, created_at, parent_id, maintenance_until) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                            + "last_check, last_status_change, created_at, parent_id, maintenance_until, http_path, "
+                            + "expected_status, keyword, dns_record_type, dns_expected, cert_warn_days, cert_days_left, "
+                            + "cert_alerted, last_http_status, group_name) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                            + "?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
                     Long.class,
                     d.getUserId(), d.getName(), d.getIp(), d.getLocation(), d.getCheckType(), d.getPort(),
                     d.getIntervalSeconds(), d.getFailureThreshold(), d.getSlaThresholdMs(), d.getStatus(),
                     d.getConsecutiveFailures(), d.isSlaBreached(), d.getLatency(), d.getAvgLatency(),
                     d.getMinLatency(), d.getMaxLatency(), d.getJitter(), d.getPacketLoss(), d.getLastError(),
                     Rows.ts(d.getLastCheck()), Rows.ts(d.getLastStatusChange()), Rows.ts(d.getCreatedAt()),
-                    d.getParentId(), Rows.ts(d.getMaintenanceUntil()));
+                    d.getParentId(), Rows.ts(d.getMaintenanceUntil()), d.getHttpPath(), d.getExpectedStatus(),
+                    d.getKeyword(), d.getDnsRecordType(), d.getDnsExpected(), d.getCertWarnDays(),
+                    d.getCertDaysLeft(), d.isCertAlerted(), d.getLastHttpStatus(), d.getGroupName());
             d.setId(id);
         } else {
             jdbc.update(
@@ -200,12 +234,17 @@ public class DeviceRepository {
                             + "interval_seconds = ?, failure_threshold = ?, sla_threshold_ms = ?, status = ?, "
                             + "consecutive_failures = ?, sla_breached = ?, latency = ?, avg_latency = ?, "
                             + "min_latency = ?, max_latency = ?, jitter = ?, packet_loss = ?, last_error = ?, "
-                            + "last_check = ?, last_status_change = ?, parent_id = ?, maintenance_until = ? WHERE id = ?",
+                            + "last_check = ?, last_status_change = ?, parent_id = ?, maintenance_until = ?, http_path = ?, "
+                            + "expected_status = ?, keyword = ?, dns_record_type = ?, dns_expected = ?, cert_warn_days = ?, "
+                            + "cert_days_left = ?, cert_alerted = ?, last_http_status = ?, group_name = ? WHERE id = ?",
                     d.getName(), d.getIp(), d.getLocation(), d.getCheckType(), d.getPort(), d.getIntervalSeconds(),
                     d.getFailureThreshold(), d.getSlaThresholdMs(), d.getStatus(), d.getConsecutiveFailures(),
                     d.isSlaBreached(), d.getLatency(), d.getAvgLatency(), d.getMinLatency(), d.getMaxLatency(),
                     d.getJitter(), d.getPacketLoss(), d.getLastError(), Rows.ts(d.getLastCheck()),
-                    Rows.ts(d.getLastStatusChange()), d.getParentId(), Rows.ts(d.getMaintenanceUntil()), d.getId());
+                    Rows.ts(d.getLastStatusChange()), d.getParentId(), Rows.ts(d.getMaintenanceUntil()), d.getHttpPath(),
+                    d.getExpectedStatus(), d.getKeyword(), d.getDnsRecordType(), d.getDnsExpected(),
+                    d.getCertWarnDays(), d.getCertDaysLeft(), d.isCertAlerted(), d.getLastHttpStatus(),
+                    d.getGroupName(), d.getId());
         }
         return d;
     }
@@ -220,11 +259,13 @@ public class DeviceRepository {
         jdbc.update(
                 "UPDATE devices SET name = ?, ip = ?, location = ?, check_type = ?, port = ?, "
                         + "interval_seconds = ?, failure_threshold = ?, sla_threshold_ms = ?, parent_id = ?, "
-                        + "maintenance_until = ?, "
+                        + "maintenance_until = ?, http_path = ?, expected_status = ?, keyword = ?, dns_record_type = ?, "
+                        + "dns_expected = ?, cert_warn_days = ?, group_name = ?, "
                         + "sla_breached = CASE WHEN ?::integer IS NULL THEN FALSE ELSE sla_breached END WHERE id = ?",
                 d.getName(), d.getIp(), d.getLocation(), d.getCheckType(), d.getPort(), d.getIntervalSeconds(),
                 d.getFailureThreshold(), d.getSlaThresholdMs(), d.getParentId(), Rows.ts(d.getMaintenanceUntil()),
-                d.getSlaThresholdMs(), d.getId());
+                d.getHttpPath(), d.getExpectedStatus(), d.getKeyword(), d.getDnsRecordType(), d.getDnsExpected(),
+                d.getCertWarnDays(), d.getGroupName(), d.getSlaThresholdMs(), d.getId());
     }
 
     public Device saveAndFlush(Device d) {
