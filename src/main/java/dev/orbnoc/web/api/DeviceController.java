@@ -12,7 +12,9 @@ import dev.orbnoc.service.AuthService;
 import dev.orbnoc.service.CheckService;
 import dev.orbnoc.service.DeviceService;
 import dev.orbnoc.service.Notifier;
+import dev.orbnoc.service.ProbeRunner;
 import dev.orbnoc.service.RealtimeHub;
+import dev.orbnoc.service.WebhookService;
 import dev.orbnoc.service.TargetPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
@@ -40,11 +42,12 @@ public class DeviceController {
     private final DeviceService service;
     private final DeviceRepository devices;
     private final CheckService checks;
-    private final Prober prober;
     private final RealtimeHub hub;
     private final Notifier notifier;
     private final OrbNocProperties props;
     private final TargetPolicy policy;
+    private final ProbeRunner runner;
+    private final WebhookService webhooks;
     private final TransactionTemplate tx;
 
     public DeviceController(
@@ -52,21 +55,23 @@ public class DeviceController {
             DeviceService service,
             DeviceRepository devices,
             CheckService checks,
-            Prober prober,
             RealtimeHub hub,
             Notifier notifier,
             OrbNocProperties props,
             TargetPolicy policy,
+            ProbeRunner runner,
+            WebhookService webhooks,
             TransactionTemplate tx) {
         this.auth = auth;
         this.service = service;
         this.devices = devices;
         this.checks = checks;
-        this.prober = prober;
         this.hub = hub;
         this.notifier = notifier;
         this.props = props;
         this.policy = policy;
+        this.runner = runner;
+        this.webhooks = webhooks;
         this.tx = tx;
     }
 
@@ -119,14 +124,7 @@ public class DeviceController {
     Dto.DevicePingOut ping(@PathVariable Long id, HttpServletRequest request) {
         User user = auth.requireUser(request);
         Device snapshot = service.get(user.getId(), id);
-        ProbeResult result;
-        try {
-            String address = policy.resolveForUser(snapshot.getIp(), user.getId()).get(0);
-            result = prober.probe(address, snapshot.getCheckType(), snapshot.getPort());
-        } catch (HostRejectedException e) {
-            result = ProbeResult.fail(snapshot.getCheckType(), snapshot.getPort(), e.getMessage());
-        }
-        ProbeResult finalResult = result;
+        ProbeResult finalResult = runner.run(ProbeRunner.Target.of(snapshot), "admin".equals(user.getRole()));
         Instant now = Instant.now();
         List<Event> created = new ArrayList<>();
         Device[] updated = new Device[1];
@@ -141,6 +139,7 @@ public class DeviceController {
         for (Event event : created) {
             hub.publishEvent(event);
             if (target != null) notifier.sendAsync(target, Notifier.format(d, event));
+            webhooks.notifyAsync(user.getId(), d, event);
         }
         return new Dto.DevicePingOut(
                 d.getId(), d.getName(), d.getIp(), d.getStatus(), finalResult.ok() ? finalResult.latencyMs() : null,
