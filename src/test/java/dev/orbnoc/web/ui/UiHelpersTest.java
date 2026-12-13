@@ -12,7 +12,8 @@ class UiHelpersTest {
 
     private static Dto.DeviceOut device(long id, String name, String ip, String status, Double latency) {
         return new Dto.DeviceOut(id, name, ip, null, "icmp", null, 30, 3, null, false, status, latency,
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null);
     }
 
     private static final List<Dto.DeviceOut> DEVICES = List.of(
@@ -94,5 +95,38 @@ class UiHelpersTest {
             assertTrue(layout.width() > 0 && layout.height() > 0);
         }
         assertEquals("hierarchical", NetworkLayout.normalizeMode("qualquer"));
+    }
+
+    // ---- tipos de checagem e certificado -------------------------------------------------------------
+
+    private static Dto.DeviceOut monitor(String type, Integer port, String path, String dnsType) {
+        return new Dto.DeviceOut(1L, "m", "exemplo.com", null, type, port, 30, 3, null, false, "online", null,
+                null, null, null, null, null, null, null, null, null, null, null,
+                path, null, null, dnsType, null, null, null, null, null);
+    }
+
+    @Test
+    void descreveAChecagemDeCadaTipo() {
+        ViewHelper fmt = new ViewHelper();
+        assertEquals("ICMP (ping)", fmt.checkLabel(monitor("icmp", null, null, null)));
+        assertEquals("TCP porta 22", fmt.checkLabel(monitor("tcp", 22, null, null)));
+        assertEquals("HTTPS /", fmt.checkLabel(monitor("https", null, null, null)));
+        assertEquals("HTTP /saude (porta 8080)", fmt.checkLabel(monitor("http", 8080, "/saude", null)));
+        assertEquals("Certificado SSL", fmt.checkLabel(monitor("ssl", null, null, null)));
+        assertEquals("DNS MX", fmt.checkLabel(monitor("dns", null, null, "MX")));
+        assertEquals("HTTPS", fmt.typeBadge("https"));
+    }
+
+    @Test
+    void formataDiasDeCertificado() {
+        ViewHelper fmt = new ViewHelper();
+        assertEquals("—", fmt.certDays(null));
+        assertEquals("1 dia", fmt.certDays(1));
+        assertEquals("30 dias", fmt.certDays(30));
+        assertEquals("expirado há 3 dias", fmt.certDays(-3));
+        assertEquals("text-bad", fmt.certClass(5, 14));
+        assertEquals("text-warn", fmt.certClass(10, 14));
+        assertEquals("", fmt.certClass(40, 14));
+        assertEquals("Certificado perto de vencer", fmt.kindLabel("cert_expiring"));
     }
 }
