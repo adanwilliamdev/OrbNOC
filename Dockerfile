@@ -16,7 +16,9 @@ RUN --mount=type=cache,target=/root/.m2 \
 # ---- runtime ----
 FROM eclipse-temurin:21-jre-noble
 # ping/traceroute: checagens ICMP e diagnóstico; curl: healthcheck
+# apt-get upgrade: garante correções de segurança dos pacotes da base (ex.: glibc/CVE-2026-136270)
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends iputils-ping traceroute curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home orbnoc
