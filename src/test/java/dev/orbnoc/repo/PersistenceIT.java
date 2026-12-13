@@ -90,13 +90,30 @@ class PersistenceIT extends IntegrationTestBase {
                 () -> jdbc.update("INSERT INTO devices (user_id, name, ip, status) VALUES (?, 'x', '10.0.0.1', 'bogus')", ana.getId()));
         assertThrows(
                 DataIntegrityViolationException.class,
-                () -> jdbc.update("INSERT INTO devices (user_id, name, ip, check_type) VALUES (?, 'x', '10.0.0.1', 'http')", ana.getId()));
+                () -> jdbc.update("INSERT INTO devices (user_id, name, ip, check_type) VALUES (?, 'x', '10.0.0.1', 'ftp')", ana.getId()));
         assertThrows(
                 DataIntegrityViolationException.class,
                 () -> jdbc.update("UPDATE users SET role = 'root' WHERE id = ?", ana.getId()));
         assertThrows(
                 DataIntegrityViolationException.class,
                 () -> jdbc.update("INSERT INTO events (user_id, kind, severity, message) VALUES (?, 'k', 'fatal', 'm')", ana.getId()));
+    }
+
+    @Test
+    void bancoAceitaOsTiposDeChecagemEPermiteMesmoHostComTiposDiferentes() {
+        User ana = createUser("ana", SENHA, "user");
+
+        for (String tipo : java.util.List.of("icmp", "tcp", "http", "https", "ssl", "dns")) {
+            jdbc.update("INSERT INTO devices (user_id, name, ip, check_type) VALUES (?, 'x', '10.0.0.9', ?)", ana.getId(), tipo);
+        }
+        assertEquals(6, contar("SELECT count(*) FROM devices WHERE ip = '10.0.0.9'"));
+
+        // mesma combinação host + tipo + porta + caminho continua sendo duplicata
+        assertThrows(
+                DataIntegrityViolationException.class,
+                () -> jdbc.update("INSERT INTO devices (user_id, name, ip, check_type) VALUES (?, 'y', '10.0.0.9', 'https')", ana.getId()));
+        // caminhos diferentes no mesmo host convivem
+        jdbc.update("INSERT INTO devices (user_id, name, ip, check_type, http_path) VALUES (?, 'z', '10.0.0.9', 'https', '/api')", ana.getId());
     }
 
     @Test
