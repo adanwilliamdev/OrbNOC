@@ -1,5 +1,6 @@
 package dev.orbnoc.web.ui;
 
+import dev.orbnoc.web.api.Dto;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -88,8 +89,42 @@ public class ViewHelper {
             case "recovered" -> "Host recuperado";
             case "sla_breach" -> "Latência acima do limite";
             case "sla_recovered" -> "Latência normalizada";
+            case "cert_expiring" -> "Certificado perto de vencer";
+            case "cert_renewed" -> "Certificado renovado";
             default -> "Aviso";
         };
+    }
+
+    /** Descrição curta da checagem do monitor, para o detalhe da linha. */
+    public String checkLabel(Dto.DeviceOut d) {
+        String path = d.httpPath() == null ? "/" : d.httpPath();
+        return switch (d.checkType() == null ? "" : d.checkType()) {
+            case "tcp" -> "TCP porta " + d.port();
+            case "http" -> "HTTP " + path + (d.port() != null ? " (porta " + d.port() + ")" : "");
+            case "https" -> "HTTPS " + path + (d.port() != null ? " (porta " + d.port() + ")" : "");
+            case "ssl" -> "Certificado SSL" + (d.port() != null ? " (porta " + d.port() + ")" : "");
+            case "dns" -> "DNS " + (d.dnsRecordType() == null ? "A" : d.dnsRecordType());
+            default -> "ICMP (ping)";
+        };
+    }
+
+    /** Rótulo curto do tipo (ICMP, TCP, HTTP...). */
+    public String typeBadge(String checkType) {
+        return checkType == null ? "ICMP" : checkType.toUpperCase(Locale.ROOT);
+    }
+
+    /** Dias até o certificado vencer, em texto. */
+    public String certDays(Integer days) {
+        if (days == null) return "—";
+        if (days < 0) return "expirado há " + (-days) + (days == -1 ? " dia" : " dias");
+        return days + (days == 1 ? " dia" : " dias");
+    }
+
+    /** Classe de cor do certificado: ruim com 7 dias ou menos, aviso até o limite configurado. */
+    public String certClass(Integer days, Integer warnDays) {
+        if (days == null) return "";
+        if (days <= 7) return "text-bad";
+        return warnDays != null && days <= warnDays ? "text-warn" : "";
     }
 
     public String severityClass(String sev) {
