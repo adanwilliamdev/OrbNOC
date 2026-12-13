@@ -13,6 +13,7 @@
     <div class="actions">
       <button type="button" class="btn btn-ghost btn-sm" data-action="sound" title="Som ao receber alerta crítico">Som: <span data-sound-state>desligado</span></button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="telegram">Telegram</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="webhook">Webhook</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="test-all">Testar todos</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="refresh">Atualizar</button>
     </div>
@@ -35,9 +36,25 @@
           <select class="input" name="check_type">
             <option value="icmp">ICMP (ping)</option>
             <option value="tcp">TCP (porta)</option>
+            <option value="http">HTTP (status e palavra-chave)</option>
+            <option value="https">HTTPS (status, palavra-chave e certificado)</option>
+            <option value="ssl">Certificado SSL (validade)</option>
+            <option value="dns">DNS (resolução)</option>
           </select>
         </label>
-        <label class="field" data-tcp-only hidden><span>Porta</span><input class="input" type="number" name="port" min="1" max="65535" placeholder="443"></label>
+        <label class="field" data-for="tcp http https ssl" hidden><span>Porta</span><input class="input" type="number" name="port" min="1" max="65535" placeholder="padrão do tipo"></label>
+        <label class="field" data-for="http https" hidden><span>Caminho</span><input class="input" name="http_path" maxlength="512" placeholder="/saude"></label>
+        <label class="field" data-for="http https" hidden><span>Status esperado</span><input class="input" name="expected_status" maxlength="50" placeholder="200-399 (padrão)"></label>
+        <label class="field" data-for="http https" hidden><span>Palavra-chave no corpo</span><input class="input" name="keyword" maxlength="255" placeholder="opcional"></label>
+        <label class="field" data-for="https ssl" hidden><span>Avisar com (dias)</span><input class="input" type="number" name="cert_warn_days" min="1" max="365" placeholder="14"></label>
+        <label class="field" data-for="dns" hidden><span>Registro</span>
+          <select class="input" name="dns_record_type">
+            <option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option>
+            <option value="MX">MX</option><option value="TXT">TXT</option><option value="NS">NS</option>
+          </select>
+        </label>
+        <label class="field" data-for="dns" hidden><span>Valor esperado</span><input class="input" name="dns_expected" maxlength="255" placeholder="opcional"></label>
+        <label class="field"><span>Grupo (opcional)</span><input class="input" name="group_name" maxlength="100" placeholder="Produção"></label>
         <label class="field"><span>Intervalo (s)</span><input class="input" type="number" name="interval_seconds" min="5" max="3600" value="30"></label>
         <label class="field"><span>Offline após (falhas)</span><input class="input" type="number" name="failure_threshold" min="1" max="20" value="3"></label>
         <label class="field"><span>Limite de latência (ms)</span><input class="input" type="number" name="sla_threshold_ms" min="1" max="60000" placeholder="opcional"></label>
@@ -100,6 +117,29 @@
     <div class="form-actions">
       <button type="submit" class="btn btn-primary btn-sm" value="save">Salvar e testar</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="telegram-remove">Remover</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="webhook-dialog" class="dialog">
+  <form method="dialog" class="stack" id="webhook-form">
+    <h3>Notificações por webhook</h3>
+    <p class="muted">Envie os alertas para o Slack, o Discord ou qualquer serviço que aceite JSON. A URL costuma conter o segredo do canal, por isso é guardada cifrada e nunca é exibida de volta.</p>
+    <label class="field"><span>URL do webhook</span><input class="input" name="url" type="url" autocomplete="off" placeholder="https://hooks.slack.com/services/..."></label>
+    <label class="field"><span>Formato</span>
+      <select class="input" name="flavor">
+        <option value="slack">Slack</option>
+        <option value="discord">Discord</option>
+        <option value="generic">JSON genérico</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="enabled"> Enviar alertas</label>
+    <p id="webhook-status" class="muted" hidden></p>
+    <p id="webhook-error" class="form-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-sm" value="save">Salvar e testar</button>
+      <button type="button" class="btn btn-outline btn-sm" data-action="webhook-remove">Remover</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Fechar</button>
     </div>
   </form>
