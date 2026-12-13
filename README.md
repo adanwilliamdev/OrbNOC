@@ -27,9 +27,10 @@ Com atualização em tempo real, alertas automatizados e relatórios de SLA, a a
 
 ## ✨ Recursos
 
-- **Monitoramento contínuo:** verificações por ICMP (ping) ou TCP (porta), com intervalos configuráveis e limite de falhas por dispositivo. Um host só é marcado como offline após um número configurado de falhas consecutivas, reduzindo falsos alarmes.
+- **Monitoramento contínuo:** seis tipos de checagem (ICMP, TCP, HTTP, HTTPS, certificado SSL e DNS), com intervalos configuráveis e limite de falhas por monitor. Um alvo só é marcado como offline após um número configurado de falhas consecutivas, reduzindo falsos alarmes. Veja [Tipos de checagem](#-tipos-de-checagem).
 - **Atualização em tempo real:** painel, mapa e wallboard atualizados via WebSocket, sem recarregar a página.
-- **Alertas inteligentes:** notificações de queda, recuperação e latência acima do limite de SLA, com confirmação de leitura e integração opcional com Telegram. Os tokens são armazenados de forma criptografada.
+- **Alertas inteligentes:** notificações de queda, recuperação, latência acima do limite de SLA e certificado perto de vencer, com confirmação de leitura e envio opcional por Telegram e por webhook (Slack, Discord ou JSON genérico). Tokens e URLs de webhook são armazenados de forma criptografada.
+- **Grupos:** cada monitor pode pertencer a um grupo (ex.: "Produção", "Filial SP"), exibido no painel e incluído na busca.
 - **Mapa de rede:** visualizações hierárquica, radial e em grade, com zoom e movimentação.
 - **Relatórios de SLA:** análises de 24 horas, 7 dias e 30 dias, com exportação para CSV e Excel e versão para impressão.
 - **Diagnóstico de rede:** ferramentas de ping, traceroute, consulta DNS e teste de portas executadas pelo servidor.
@@ -245,6 +246,47 @@ A aplicação incorpora mecanismos de segurança para proteger credenciais, sess
 Consulte também a [Política de Segurança](SECURITY.md).
 
 ---
+
+### 🔎 Tipos de checagem
+
+| Tipo | O que verifica | Campos específicos (API) |
+|---|---|---|
+| `icmp` | Ping (com fallback TCP se o ambiente bloquear ICMP) | — |
+| `tcp` | Conexão a uma porta | `port` (obrigatório) |
+| `http` / `https` | Resposta HTTP: status e, opcionalmente, texto no corpo | `port`, `http_path` (padrão `/`), `expected_status` (padrão `200-399`; aceita `200`, `200-299`, `200-299,301`), `keyword` |
+| `ssl` | Handshake TLS e validade do certificado | `port` (padrão 443), `cert_warn_days` (padrão 14) |
+| `dns` | Resolução de um nome | `dns_record_type` (A, AAAA, CNAME, MX, TXT, NS), `dns_expected` |
+
+Todos aceitam também `group_name`. O campo `ip` guarda o host (ou o domínio, no tipo `dns`).
+
+```bash
+# monitor HTTPS com palavra-chave e aviso de certificado 21 dias antes do vencimento
+curl -X POST http://localhost:8080/api/devices -b cookies.txt -H 'Content-Type: application/json' -d '{
+  "name": "Site", "ip": "www.exemplo.com", "check_type": "https",
+  "http_path": "/saude", "expected_status": "200", "keyword": "ok",
+  "cert_warn_days": 21, "group_name": "Produção"
+}'
+```
+
+Como funciona:
+
+- **Latência** é o tempo total da checagem (conexão, TLS e resposta), então limite de latência (SLA), jitter e relatórios valem para todos os tipos.
+- **Certificado:** quando faltam `cert_warn_days` dias (ou menos), nasce um alerta `cert_expiring` (aviso; crítico com 7 dias ou menos), uma única vez. Ao renovar, `cert_renewed` fecha o alerta. Certificado expirado, inválido ou emitido para outro nome faz a checagem falhar, com o motivo em `last_error`.
+- **Segurança:** a conexão vai sempre para o IP já validado pela política de alvos (evita DNS rebinding), com SNI e verificação do nome do host. **Redirecionamentos não são seguidos** (um 3xx é só um status), então um alvo público não leva o servidor para dentro da rede. O corpo lido para a palavra-chave é limitado a 256 KB. A checagem `dns` vigia um nome, não um endereço alcançável, e por isso só tem a sintaxe validada.
+- **Unicidade:** o que identifica um monitor é host + tipo + porta + caminho + registro. Dá para vigiar ping, HTTPS e certificado do mesmo host; repetir exatamente a mesma combinação continua sendo conflito (409).
+- Os campos de outro tipo são descartados ao salvar (um monitor ICMP não guarda `keyword`). Trocar `check_type` por `PATCH` revalida tudo.
+
+### 🔔 Webhook de alertas
+
+`GET | PUT | DELETE /api/alerts/webhook` (botão "Webhook" no painel). O `PUT` recebe `enabled`, `url` e `flavor` (`slack`, `discord` ou `generic`) e envia uma mensagem de teste ao ativar. A URL passa pela mesma política de alvos dos monitores, é guardada cifrada e nunca é devolvida pela API. O formato `generic` envia JSON estruturado:
+
+```json
+{"source": "orbnoc", "kind": "offline", "severity": "error", "message": "...", "text": "...",
+ "device": {"id": 1, "name": "Roteador", "host": "10.0.0.1", "check_type": "icmp", "status": "offline", "group": null},
+ "timestamp": "2026-12-13T12:00:00Z"}
+```
+
+Métrica: `orbnoc_webhook_notifications_total{outcome}` (ok, failed, undecryptable).
 
 ### 🔐 Sessões, 2FA, alvos e alertas
 
