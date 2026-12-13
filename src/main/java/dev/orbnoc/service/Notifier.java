@@ -147,6 +147,8 @@ public class Notifier {
             case "recovered" -> "🟢 <b>RECUPERADO</b>";
             case "sla_breach" -> "🟡 <b>LATÊNCIA ALTA</b>";
             case "sla_recovered" -> "🔵 <b>LATÊNCIA NORMALIZADA</b>";
+            case "cert_expiring" -> "🟠 <b>CERTIFICADO A VENCER</b>";
+            case "cert_renewed" -> "🔐 <b>CERTIFICADO RENOVADO</b>";
             default -> "ℹ️ <b>AVISO</b>";
         };
         StringBuilder sb = new StringBuilder(title)
