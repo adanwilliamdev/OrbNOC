@@ -118,13 +118,15 @@
             <td>
               <button type="button" class="linklike" data-action="toggle-row" th:attr="data-id=${d.id()}" th:text="${d.name()}">nome</button>
               <div class="muted small" th:if="${d.location() != null}" th:text="${d.location()}"></div>
+              <span class="pill" th:if="${d.groupName() != null}" th:text="${d.groupName()}" title="Grupo">grupo</span>
             </td>
-            <td class="mono"><span th:text="${d.ip()}">0.0.0.0</span><span class="muted small" th:if="${d.checkType() == 'tcp'}" th:text="' :' + ${d.port()}"></span></td>
+            <td class="mono"><span th:text="${d.ip()}">0.0.0.0</span><span class="muted small" th:if="${d.checkType() == 'tcp'}" th:text="' :' + ${d.port()}"></span>
+              <span class="muted small" th:if="${d.checkType() != 'icmp'}" th:text="'· ' + ${@fmt.typeBadge(d.checkType())}"></span></td>
             <td class="num"><span class="lat" th:classappend="'lat-' + ${@fmt.latencyClass(d.latency())}" th:text="${@fmt.ms(d.latency())}">—</span></td>
             <td class="num" th:text="${@fmt.pct(d.packetLoss(), 0)}">—</td>
             <td class="muted"><time data-localtime="rel" th:attr="data-iso=${d.lastCheck()}" th:text="${@fmt.ago(d.lastCheck())}">—</time></td>
             <td class="actions-col">
-              <button type="button" class="btn btn-outline btn-xs" data-action="ping" th:attr="data-id=${d.id()}">Ping</button>
+              <button type="button" class="btn btn-outline btn-xs" data-action="ping" th:attr="data-id=${d.id()}">Checar</button>
               <button type="button" class="btn btn-outline btn-xs" data-action="sla"
                       th:attr="data-id=${d.id()},data-name=${d.name()},data-threshold=${d.slaThresholdMs()}">Limite</button>
               <button type="button" class="btn btn-danger btn-xs" data-action="remove" th:attr="data-id=${d.id()},data-name=${d.name()}">Remover</button>
@@ -138,7 +140,13 @@
                 <div><dt>Máxima</dt><dd th:text="${@fmt.ms(d.maxLatency())}">—</dd></div>
                 <div><dt>Jitter</dt><dd th:text="${@fmt.ms(d.jitter())}">—</dd></div>
                 <div><dt>Estado há</dt><dd th:text="${@fmt.since(d.lastStatusChange())}">—</dd></div>
-                <div><dt>Checagem</dt><dd th:text="${d.checkType() == 'tcp'} ? 'TCP porta ' + ${d.port()} : 'ICMP (ping)'">ICMP</dd></div>
+                <div><dt>Checagem</dt><dd th:text="${@fmt.checkLabel(d)}">ICMP</dd></div>
+                <div th:if="${d.lastHttpStatus() != null}"><dt>Último status HTTP</dt><dd th:text="${d.lastHttpStatus()}">200</dd></div>
+                <div th:if="${d.expectedStatus() != null}"><dt>Status esperado</dt><dd th:text="${d.expectedStatus()}">200-299</dd></div>
+                <div th:if="${d.keyword() != null}"><dt>Palavra-chave</dt><dd th:text="${d.keyword()}">ok</dd></div>
+                <div th:if="${d.certDaysLeft() != null}"><dt>Certificado vence em</dt><dd th:class="${@fmt.certClass(d.certDaysLeft(), d.certWarnDays())}" th:text="${@fmt.certDays(d.certDaysLeft())}">—</dd></div>
+                <div th:if="${d.dnsExpected() != null}"><dt>Valor DNS esperado</dt><dd th:text="${d.dnsExpected()}">—</dd></div>
+                <div th:if="${d.groupName() != null}"><dt>Grupo</dt><dd th:text="${d.groupName()}">—</dd></div>
                 <div><dt>Intervalo</dt><dd th:text="${d.intervalSeconds()} + ' s'">30 s</dd></div>
                 <div><dt>Offline após</dt><dd th:text="${d.failureThreshold()} + ' falhas'">3</dd></div>
                 <div><dt>Limite de latência</dt><dd th:text="${d.slaThresholdMs() != null} ? ${d.slaThresholdMs()} + ' ms' : 'não definido'">—</dd></div>
