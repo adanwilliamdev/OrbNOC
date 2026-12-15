@@ -1,7 +1,8 @@
 // ESLint (flat config) para o JavaScript do navegador (src/main/resources/static/js).
 // Definido à mão, sem pacotes extras: o conjunto "recommended" é reproduzido abaixo para que
-// `npx --yes eslint@9` baste, sem npm install. Regras são "warn" para não quebrar o CI com código
-// legado; apenas erros de sintaxe (parsing) falham o lint.
+// `npx --yes eslint@9` baste, sem npm install. Todas as regras são "error": o código já está limpo,
+// então qualquer problema novo derruba o lint (e o CI). Se uma regra atrapalhar de verdade, desligue-a
+// aqui, com justificativa, em vez de voltar para "warn".
 "use strict";
 
 // Globais de navegador usadas pelo frontend (declaradas à mão).
@@ -14,7 +15,7 @@ const browserGlobals = Object.fromEntries(
     "DOMParser", "Notification", "Audio", "Intl", "Image", "Blob", "performance",
     "setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame",
     "cancelAnimationFrame", "queueMicrotask", "getComputedStyle", "matchMedia", "alert", "confirm",
-    "prompt", "atob", "btoa", "crypto", "structuredClone", "TextEncoder", "TextDecoder",
+    "prompt", "HTMLDialogElement", "atob", "btoa", "crypto", "structuredClone", "TextEncoder", "TextDecoder",
   ].map((name) => [name, "readonly"])
 );
 
@@ -37,7 +38,7 @@ const recommended = Object.fromEntries(
     "no-unused-private-class-members", "no-unused-vars", "no-useless-backreference",
     "no-useless-catch", "no-useless-escape", "no-with", "require-yield", "use-isnan",
     "valid-typeof",
-  ].map((rule) => [rule, "warn"])
+  ].map((rule) => [rule, "error"])
 );
 
 module.exports = [
@@ -48,7 +49,28 @@ module.exports = [
       sourceType: "script", // sem módulos/bundler: o arquivo é carregado por <script>
       globals: browserGlobals,
     },
-    linterOptions: { reportUnusedDisableDirectives: "warn" },
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+    rules: {
+      ...recommended,
+      // Higiene extra, que o código atual já respeita.
+      eqeqeq: ["error", "always", { null: "ignore" }],
+      "no-var": "error",
+      "prefer-const": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-eval": "error",
+    },
+  },
+  {
+    // Testes do frontend (Node + jsdom): CommonJS e globais do Node.
+    files: ["tests/**/*.js", "e2e/**/*.js"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "commonjs",
+      globals: Object.fromEntries(
+        ["require", "module", "process", "console", "__dirname", "setTimeout", "clearTimeout"].map((n) => [n, "readonly"])
+      ),
+    },
     rules: recommended,
   },
 ];
