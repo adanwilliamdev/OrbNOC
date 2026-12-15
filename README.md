@@ -205,15 +205,25 @@ A configuração é realizada por variáveis de ambiente. Consulte o arquivo [`.
 
 ### ⚡ Otimizações de Performance
 
-- **Persistência com JDBC puro.** A camada de dados usa `spring-boot-starter-jdbc` e `JdbcTemplate` com SQL explícito
-  (`INSERT ... RETURNING id`, `JOIN`s). Sem ORM, não há *bootstrap* de framework de persistência, proxies nem dirty
-  checking: o início é mais rápido, o consumo de memória menor e cada consulta é visível e testável.
+- **JPA/Hibernate removido.** A persistência usa `spring-boot-starter-jdbc` e `JdbcTemplate` com SQL explícito
+  (`INSERT ... RETURNING id`, `JOIN`s no lugar de lazy loading). Menos classes carregadas, sem *bootstrap* do
+  Hibernate e sem proxies/dirty checking: o início fica mais rápido e o consumo de memória menor.
 - **`spring.main.lazy-initialization=true`.** Os beans são criados sob demanda. Flyway, os *runners*
   (`AdminBootstrap`, `DemoSeed`) e o monitor (`ApplicationReadyEvent`) continuam sendo executados na inicialização.
 - **Seed controlado por propriedade.** `DemoSeed` só existe com `orbnoc.demo.seed=true` (`ORBNOC_DEMO_SEED`) e checa
   `existsByUserIdAndIp` antes de inserir.
 - **Health sem banco.** `GET /health/live` responde `200` sem tocar no banco (usado pelo `HEALTHCHECK` do Docker);
   `GET /health` continua verificando banco e monitor.
+
+**Medindo boot e memória.** Os números dependem do hardware e do `JAVA_OPTS`, por isso o repositório não
+publica uma tabela fixa. Com o PostgreSQL e as variáveis de ambiente de sempre:
+
+```bash
+mvn -DskipTests package
+sh ops/measure-boot.sh target/orbnoc.jar 5   # boot e RSS, mediana de 5 rodadas
+```
+
+Ao comparar versões, rode as duas no mesmo equipamento e com o mesmo `JAVA_OPTS`.
 
 ### Recuperação de acesso administrativo
 
@@ -226,16 +236,14 @@ A configuração é realizada por variáveis de ambiente. Consulte o arquivo [`.
 
 ## 🛡️ Segurança
 
-A aplicação incorpora mecanismos de segurança para proteger credenciais, sessões e operações de monitoramento.
+Resumo (o detalhe completo está em [docs/SEGURANCA.md](docs/SEGURANCA.md)):
 
-- **Proteção de senhas:** armazenamento utilizando Argon2 e limitação de tentativas de login por IP e usuário.
-- **Sessões seguras:** cookies `httpOnly`, `SameSite=Lax` e assinatura HS256.
-- **Proteção CSRF:** validação de origem em requisições que alteram estado.
-- **Validação de destinos:** bloqueio de loopback, link-local, endereços de metadados de nuvem, multicast e endereços reservados. O acesso a redes privadas pode ser desabilitado.
-- **Execução segura de comandos:** `ping` e `traceroute` são executados sem shell, com argumentos separados e endereços previamente resolvidos e validados.
-- **Cabeçalhos HTTP:** Content Security Policy (CSP), `X-Frame-Options`, `X-Content-Type-Options: nosniff` e HSTS em produção.
+- Senhas com Argon2, limite de tentativas (compartilhado no PostgreSQL), sessões revogáveis e 2FA (TOTP) com códigos de recuperação.
+- Proteção CSRF por origem, CSP, `X-Frame-Options`, `nosniff` e HSTS em produção.
+- Alvos validados (loopback, link-local, metadados de nuvem e reservados bloqueados; redes privadas configuráveis) e comandos de diagnóstico sem shell.
+- Segredos no banco cifrados, com rotação de chaves.
 
-Consulte também a [Política de Segurança](SECURITY.md).
+Para reportar uma vulnerabilidade, veja a [Política de Segurança](SECURITY.md).
 
 ---
 
@@ -279,22 +287,6 @@ Como funciona:
 ```
 
 Métrica: `orbnoc_webhook_notifications_total{outcome}` (ok, failed, undecryptable).
-
-### 🔐 Sessões, 2FA, alvos e alertas
-
-- **Sessões revogáveis**: o JWT leva `tv` (`users.token_version`) e `sid` (uma linha em `user_sessions` por login). Troca de senha, redefinição por admin, desativação e ativação/remoção do 2FA incrementam a versão e derrubam todos os tokens antigos (inclusive o WebSocket); o logout remove só a sessão atual, sem deslogar os outros dispositivos. Tokens emitidos antes das sessões individuais (sem `sid`) valem até expirar e, nesse caso, o logout ainda derruba todas as sessões. Novo: `POST /api/auth/password` (`current_password`, `new_password`).
-- **2FA (TOTP)**: `POST /api/auth/2fa/setup` → `enable` (`code`) → `disable` (`password`, `code`). Com 2FA ativo, o login exige `totp_code`.
-  - **Anti-replay**: o passo de 30 s do último código aceito fica em `users.totp_last_step` (gravação atômica); o mesmo código, ou um de passo anterior, é recusado mesmo dentro da janela de ±30 s. Vale no login, no `enable`, no `disable` e na regeneração de códigos. Consequência: dois logins seguidos exigem códigos de passos diferentes (espere o app trocar o código).
-  - **Códigos de recuperação**: o `enable` devolve 10 códigos (`recovery_codes`, formato `XXXX-XXXX-XXXX-XXXX`, 80 bits) que só aparecem naquela resposta; no banco fica o SHA-256 (`user_recovery_codes`). Cada um vale uma vez e pode ser enviado no lugar de `totp_code` no login e no `disable`. `POST /api/auth/2fa/recovery-codes` (`password`, `code`) gera um conjunto novo e invalida o anterior. Cada uso fica na auditoria (`totp_recovery_used`, com quantos restam).
-  - **Reset pelo admin**: `DELETE /api/users/{id}/2fa` (botão "Resetar 2FA" em /users) remove segredo, passo e códigos do usuário e derruba as sessões dele; no próximo login ele entra só com a senha. Não vale para a própria conta (use o `disable`). Auditado como `admin.user_2fa_reset`. Último recurso, sem nenhum admin acessível: `ADMIN_FORCE_RESET=true` agora também remove o 2FA do admin.
-  - **Rate limit**: `enable`, `disable` e a regeneração de códigos dividem um orçamento de `LOGIN_MAX_ATTEMPTS` falhas por usuário a cada `LOGIN_WINDOW_SECONDS` (429 ao estourar).
-- **Alvos por papel**: `USER_ALLOWED_CIDRS` limita as redes privadas que usuários comuns monitoram (monitores, `/ports`, `/traceroute`, ping); admins não são limitados. `MAX_DEVICES_PER_USER` e `MIN_INTERVAL_SECONDS` limitam abuso. O `NetGuard` agora trata NAT64, 6to4, Teredo e `fec0::/10`.
-- **Rotação de chaves**: defina a nova `JWT_SECRET`/`ENCRYPTION_KEY` e mova a antiga para `JWT_SECRET_PREVIOUS`/`ENCRYPTION_KEY_PREVIOUS`. Segredos cifrados passam a ter versão e `kid` (`v1.<kid>.…`) e são recifrados ao serem lidos.
-- **Alertas**: recuperação só após 2 sucessos seguidos; alerta de latência após 2 amostras acima do limite e normalização abaixo de 90% dele (histerese); o envio ao Telegram tem novas tentativas, log e a métrica `orbnoc_notifications_total{outcome}`. Silêncio de manutenção: `PATCH /api/devices/{id}` com `maintenance_until` (ISO-8601, até 30 dias). Supressão por dependência: `parent_id` (se o pai está offline, queda e latência dos filhos não notificam; o evento continua registrado).
-- **Rate limit compartilhado**: as janelas (login por IP+usuário, por usuário e por IP; cadastro; diagnóstico; troca de senha; gestão do 2FA) ficam na tabela `rate_limits` do PostgreSQL (`UNLOGGED`, relógio do banco), então valem para todas as réplicas e sobrevivem a restart do app. A retenção do monitor remove as janelas vencidas. Se o banco reiniciar após um crash, a tabela volta vazia (efeito: os contadores zeram).
-- **Cache de sessão**: o usuário dono de uma sessão válida fica `AUTH_CACHE_SECONDS` (padrão 5; 0 desliga) em memória, o que tira as consultas a `users`/`user_sessions` de cada requisição e do handshake do WebSocket. Só resultados positivos são guardados. Troca de senha, 2FA, mudança de perfil, desativação, remoção e logout esvaziam o cache **nesta réplica** na hora; com várias réplicas, a revogação feita em outra chega aqui em até `AUTH_CACHE_SECONDS`. Se esse atraso não for aceitável, use `AUTH_CACHE_SECONDS=0`.
-- **Escala**: vencimento filtrado no SQL, histórico e gravações em lote, rodada fora do tick (ticks pulados contados), métrica `orbnoc_monitor_round_duration_seconds`, e `pg_try_advisory_lock` para só uma réplica monitorar. Teste de carga: `mvn verify -Dit.test=MonitorLoadIT -Dorbnoc.load=true -Dorbnoc.load.devices=5000`.
-- **Auditoria**: `access_logs` registra também ações de admin (`admin.user_*`) e eventos de conta (senha, 2FA), com `detail`.
 
 ## 🧪 Desenvolvimento e Testes
 
@@ -347,13 +339,34 @@ dev.orbnoc.support.IntegrationTestBase
 
 ### ✅ Qualidade no CI
 
-O workflow `.github/workflows/ci.yml` roda, a cada push e pull request:
+O workflow `.github/workflows/ci.yml` roda a cada push e pull request:
 
 - **Formatação**: `mvn spotless:check` (corrija com `mvn spotless:apply`).
-- **Build e testes**: `mvn verify`, com **gate de cobertura**: o build falha se a cobertura de linhas ficar abaixo de `jacoco.line.minimum` (no `pom.xml`). O relatório fica em `target/site/jacoco` e como artefato do CI; suba o piso aos poucos.
-- **Vulnerabilidades**: OWASP Dependency-Check (falha com CVSS ≥ 7), semanal e na `main`. Precisa do segredo `NVD_API_KEY` no repositório; sem ele o job apenas avisa.
-- **Imagem Docker**: build do jar em camadas e verificação de usuário não-root.
+- **Build e testes**: `mvn verify`, com **gate de cobertura** (JaCoCo): piso global `jacoco.line.minimum` e piso mais alto para `dev.orbnoc.core` (`jacoco.core.line.minimum`), ambos no `pom.xml`. O resumo do job mostra a cobertura por pacote; suba os pisos aos poucos e nunca reduza sem justificar.
+- **Frontend**: ESLint com todas as regras como erro e `--max-warnings 0`, testes unitários de `live.js` (Node + jsdom) e E2E com Playwright contra o jar e um PostgreSQL de verdade.
+- **Vulnerabilidades**: OWASP Dependency-Check (falha com CVSS ≥ 7), semanal e na `main`. Precisa do segredo `NVD_API_KEY`; **sem ele o job falha** (nunca fica verde sem varrer).
+- **Actions fixadas por SHA**: `sh ops/pin-actions.sh` resolve os `TODO(sha)`; o job `actions-pinadas` confere (`--check`).
+- **Imagem Docker**: build do jar em camadas, usuário não-root, SBOM e Trivy.
 - **Dependabot**: Maven, GitHub Actions, Docker e Compose, semanalmente.
+
+### 🖥️ Testes do frontend
+
+```bash
+npm ci
+npm run lint   # ESLint (erro em qualquer aviso)
+npm test       # testes unitários de live.js (morph, filtros, api, toasts...), sem navegador
+```
+
+O E2E (`e2e/`) precisa da aplicação rodando e do admin criado por `ADMIN_USERNAME`/`ADMIN_PASSWORD`:
+
+```bash
+npx playwright install chromium
+E2E_BASE_URL=http://localhost:8080 E2E_USER=admin E2E_PASSWORD='sua-senha' npm run e2e
+```
+
+### 📦 Cache dos assets estáticos
+
+CSS e JS são servidos com hash do conteúdo na URL (`/css/app-<hash>.css`) e `Cache-Control: max-age=31536000`. Depois de um deploy a URL muda, então ninguém fica com JS antigo. Nos templates, use sempre `th:href="@{/css/...}"` / `th:src="@{/js/...}"`; um caminho fixo (`href="/css/app.css"`) perde o hash.
 
 ### 🔄 Migrações de banco
 
@@ -411,6 +424,11 @@ src/main/resources/
 ├── db/migration/   # Migrações Flyway
 ├── templates/      # Páginas e fragmentos Thymeleaf
 └── static/         # CSS e JavaScript
+
+tests/              # testes unitários do frontend (node:test + jsdom)
+e2e/                # testes E2E (Playwright)
+docs/               # roadmap, segurança e guias de migração
+ops/                # backup, restauração, pin de actions e medição de boot
 ```
 
 Consulte o [Guia de Contribuição](CONTRIBUTING.md) para obter informações sobre como contribuir com o projeto.
