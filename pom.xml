@@ -28,7 +28,11 @@
     <dependency-check.version>12.2.2</dependency-check.version>
     <!-- Piso de cobertura de LINHAS (0.00 a 1.00) aplicado no "mvn verify". Ajuste conforme o
          relatório do CI e vá subindo aos poucos; nunca reduza sem justificar no PR. -->
-    <jacoco.line.minimum>0.55</jacoco.line.minimum>
+    <jacoco.line.minimum>0.60</jacoco.line.minimum>
+    <!-- Piso mais alto só para dev.orbnoc.core (regras puras de segurança: TOTP, SecretBox, NetGuard,
+         rate limit, máquina de estados). Suba junto com o global; o resumo do CI mostra a cobertura
+         por pacote para calibrar. -->
+    <jacoco.core.line.minimum>0.70</jacoco.core.line.minimum>
     <archunit.version>1.4.0</archunit.version>
     <pitest.version>1.17.4</pitest.version>
     <!-- Overrides de dependências do BOM do Spring Boot 3.5.16 para corrigir CVEs HIGH/CRITICAL
@@ -191,6 +195,19 @@
                       <counter>LINE</counter>
                       <value>COVEREDRATIO</value>
                       <minimum>${jacoco.line.minimum}</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+                <rule>
+                  <element>PACKAGE</element>
+                  <includes>
+                    <include>dev.orbnoc.core</include>
+                  </includes>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${jacoco.core.line.minimum}</minimum>
                     </limit>
                   </limits>
                 </rule>
