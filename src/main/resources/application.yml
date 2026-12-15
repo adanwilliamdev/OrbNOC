@@ -21,9 +21,19 @@ spring:
     suffix: .html
   web:
     resources:
+      # Assets com "fingerprint": a URL leva o hash do conteúdo (app-<md5>.css, live-<md5>.js), então
+      # um deploy novo muda a URL e ninguém fica com JS/CSS antigo. Os templates usam th:href/th:src
+      # com @{...}, que o ResourceUrlEncodingFilter reescreve. Como a URL muda com o conteúdo, o
+      # cache pode ser de 1 ano.
+      chain:
+        strategy:
+          content:
+            enabled: true
+            paths: /css/**,/js/**,/favicon.svg
       cache:
         cachecontrol:
-          max-age: 1h
+          max-age: 365d
+          cache-public: true
 
 server:
   port: ${PORT:8080}
