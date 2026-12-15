@@ -43,6 +43,10 @@
     <!-- 10.1.58 foi pulada no Maven Central; 10.1.59 é a primeira com as correções. -->
     <tomcat.version>10.1.59</tomcat.version>
     <postgresql.version>42.7.12</postgresql.version>
+    <!-- Dependency-Check (dez/2026): log4j-api <= 2.25.4 (CVE-2026-49844, corrigido na 2.25.5; o projeto
+         só usa a API/ponte do Spring Boot, sem log4j-core) e commons-lang3 < 3.18.0 (CVE-2025-48924). -->
+    <log4j2.version>2.25.5</log4j2.version>
+    <commons-lang3.version>3.18.0</commons-lang3.version>
   </properties>
 
   <dependencies>
