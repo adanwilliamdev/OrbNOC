@@ -1,0 +1,3 @@
+# Scripts de shell precisam de LF mesmo no Windows (senão o sh falha com "\r: command not found")
+*.sh text eol=lf
+Makefile text eol=lf
