@@ -1,7 +1,5 @@
 package dev.orbnoc.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.domain.Event;
 import dev.orbnoc.repo.DeviceRepository;
@@ -23,6 +21,8 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /** Conexões WebSocket por usuário: envia atualizações de dispositivos e eventos em tempo real. */
 @Component
@@ -97,7 +97,7 @@ public class RealtimeHub {
         if (!hasClients(event.getUserId())) return;
         try {
             broadcast(event.getUserId(), mapper.writeValueAsString(Map.of("type", "event", "event", Dto.EventOut.from(event))));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("Falha ao serializar evento: {}", e.getMessage());
         }
     }
@@ -111,7 +111,7 @@ public class RealtimeHub {
         List<Dto.DeviceOut> list = devices.findByUserIdOrderByIdAsc(userId).stream().map(Dto.DeviceOut::from).toList();
         try {
             return mapper.writeValueAsString(Map.of("type", "devices_update", "devices", list));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
