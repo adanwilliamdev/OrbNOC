@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="Java 21" src="https://img.shields.io/badge/Java-21-orange">
-  <img alt="Spring Boot 3.5" src="https://img.shields.io/badge/Spring%20Boot-3.5-6db33f">
+  <img alt="Spring Boot 4.1" src="https://img.shields.io/badge/Spring%20Boot-4.1-6db33f">
   <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-336791">
   <img alt="Licença MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-blue">
 </p>
@@ -60,7 +60,7 @@ Navegador ── HTTP/WebSocket ──► OrbNOC (Spring Boot) ── JDBC ─�
 | Camada | Tecnologia |
 |---|---|
 | Linguagem e runtime | Java 21, threads virtuais |
-| Backend | Spring Boot 3.5, Spring Web, Spring JDBC (`JdbcTemplate`) |
+| Backend | Spring Boot 4.1 (Spring Framework 7, Jackson 3, Tomcat 11), Spring MVC, Spring JDBC (`JdbcTemplate`) |
 | Interface | Thymeleaf, CSS próprio e JavaScript sem dependências |
 | Banco de dados | PostgreSQL 16 |
 | Migrações | Flyway |
