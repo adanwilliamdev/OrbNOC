@@ -1,7 +1,5 @@
 package dev.orbnoc.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.core.SecretBox;
 import dev.orbnoc.domain.Device;
@@ -23,6 +21,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Notificações por Telegram. O token do bot fica cifrado no banco e nunca é registrado em log. */
 @Service
@@ -101,7 +102,7 @@ public class Notifier {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return new SendResult(false, "envio interrompido");
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | IllegalArgumentException | JacksonException e) {
             log.warn("Falha ao falar com o Telegram: {}", e.getClass().getSimpleName());
             return new SendResult(false, "não foi possível falar com o Telegram");
         }
