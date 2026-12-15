@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -q -B dependency:go-offline
 COPY src ./src
 # Spotless e JaCoCo ficam de fora: já rodam no CI e não mudam o artefato.
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -q -B -DskipTests -Dspotless.check.skip=true -Djacoco.skip=true package \
+    mvn -q -B -Dmaven.test.skip=true -Dspotless.check.skip=true -Djacoco.skip=true package \
     # Separa o jar em camadas (dependências, loader, snapshots, aplicação): só a última muda a cada
     # commit, então os rebuilds e os pulls reaproveitam as demais.
     && java -Djarmode=tools -jar target/orbnoc.jar extract --layers --destination /build/extracted
