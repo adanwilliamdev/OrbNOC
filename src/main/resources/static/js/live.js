@@ -99,7 +99,7 @@
       throw new Error('Sessão expirada');
     }
     let data = null;
-    try { data = await response.json(); } catch (e) { /* resposta sem corpo */ }
+    try { data = await response.json(); } catch { /* resposta sem corpo */ }
     if (!response.ok) throw new Error((data && data.detail) || 'Erro ' + response.status);
     return data;
   }
@@ -288,7 +288,7 @@
         restoreUiState();
         updateTitle();
       }
-    } catch (e) {
+    } catch {
       /* rede instável: tenta de novo no próximo ciclo */
     } finally {
       refreshing = false;
@@ -375,7 +375,7 @@
       gain.connect(audio.destination);
       osc.start();
       osc.stop(audio.currentTime + 0.25);
-    } catch (e) { /* áudio indisponível */ }
+    } catch { /* áudio indisponível */ }
   }
 
   // ----------------------------------------------------------------- WebSocket
@@ -398,7 +398,7 @@
     socket.onopen = () => { retry = 1000; setConn('live', 'Ao vivo'); };
     socket.onmessage = (message) => {
       let data;
-      try { data = JSON.parse(message.data); } catch (e) { return; }
+      try { data = JSON.parse(message.data); } catch { return; }
       if (data.type === 'devices_update') {
         scheduleRefresh();
       } else if (data.type === 'event' && data.event) {
@@ -552,7 +552,7 @@
 
   const actions = {
     async logout() {
-      try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) { /* segue para o login */ }
+      try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* segue para o login */ }
       location.href = '/login';
     },
     async refresh(el) {
@@ -608,7 +608,7 @@
       const label = el.textContent;
       for (const id of ids) {
         el.textContent = 'Testando ' + (++done) + '/' + ids.length;
-        try { const r = await api('/api/devices/' + id + '/ping', { method: 'POST' }); if (!r.error) ok++; } catch (e) { /* conta como falha */ }
+        try { const r = await api('/api/devices/' + id + '/ping', { method: 'POST' }); if (!r.error) ok++; } catch { /* conta como falha */ }
       }
       el.textContent = label;
       el.classList.remove('is-busy');
@@ -891,7 +891,7 @@
         });
         if (response.status === 401) { location.href = '/login'; return; }
         out.innerHTML = response.ok ? await response.text() : '<div class="alert-box">Falha ao executar o diagnóstico</div>';
-      } catch (e) {
+      } catch {
         out.innerHTML = '<div class="alert-box">Não foi possível falar com o servidor</div>';
       } finally { button.disabled = false; }
     }
@@ -951,7 +951,7 @@
     try {
       wakeLock = await navigator.wakeLock.request('screen');
       wakeLock.addEventListener('release', () => { wakeLock = null; });
-    } catch (e) { /* sem permissão: a TV segue as regras de energia dela */ }
+    } catch { /* sem permissão: a TV segue as regras de energia dela */ }
   }
 
   function setupWall() {
@@ -1006,11 +1006,20 @@
       try {
         const cfg = await api('/api/auth/config');
         if (cfg.registration_enabled) $('#register-box').hidden = false;
-      } catch (e) { /* sem registro */ }
+      } catch { /* sem registro */ }
     }
     connect();
     if ($('[data-clock]')) { tickClock(); setInterval(tickClock, 1000); }
     setupWall();
     if ($$('[data-fragment]').length) setInterval(refreshFragments, 30000);
   });
+
+  // Gancho de teste (tests/): só existe se o teste definir window.__ORBNOC_TEST__ antes de carregar
+  // o script. No navegador de verdade a propriedade não existe e nada é exposto.
+  if (window.__ORBNOC_TEST__) {
+    Object.assign(window.__ORBNOC_TEST__, {
+      morph, morphChildren, applyFragment, formatLocal, keyOf, classKey, filterUrlFromForm,
+      formValues, intOrNull, errorText, api, toast, dismissToast, syncFilterControls, expandedRows,
+    });
+  }
 })();
