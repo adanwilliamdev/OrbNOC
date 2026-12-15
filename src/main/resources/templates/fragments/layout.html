@@ -6,9 +6,9 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0b0f17">
   <title th:text="${title} + ' · OrbNOC'">OrbNOC</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/css/app.css">
-  <script src="/js/live.js" defer></script>
+  <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <script th:src="@{/js/live.js}" defer></script>
 </head>
 <body>
 
@@ -27,7 +27,7 @@
   </svg>
 
   <a class="brand" href="/">
-    <img src="/favicon.svg" alt="" width="30" height="30">
+    <img th:src="@{/favicon.svg}" alt="" width="30" height="30">
     <span>Orb<b>NOC</b></span>
   </a>
 
