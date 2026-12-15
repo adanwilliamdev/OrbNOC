@@ -1,7 +1,5 @@
 package dev.orbnoc.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.core.HostRejectedException;
 import dev.orbnoc.core.SecretBox;
@@ -28,6 +26,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Notificação por webhook (Slack, Discord ou JSON genérico) além do Telegram. A URL costuma carregar
@@ -232,7 +232,7 @@ public class WebhookService {
         }
         try {
             return mapper.writeValueAsString(payload);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("não foi possível montar o webhook", e);
         }
     }
