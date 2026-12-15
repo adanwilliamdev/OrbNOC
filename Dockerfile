@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     && java -Djarmode=tools -jar target/orbnoc.jar extract --layers --destination /build/extracted
 
 # ---- runtime ----
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:25-jre-noble
 # ping/traceroute: checagens ICMP e diagnóstico; curl: healthcheck
 # apt-get upgrade: garante correções de segurança dos pacotes da base (ex.: glibc/CVE-2026-136270)
 RUN apt-get update \
