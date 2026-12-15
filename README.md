@@ -342,7 +342,7 @@ dev.orbnoc.support.IntegrationTestBase
 O workflow `.github/workflows/ci.yml` roda a cada push e pull request:
 
 - **Formatação**: `mvn spotless:check` (corrija com `mvn spotless:apply`).
-- **Build e testes**: `mvn verify`, com **gate de cobertura** (JaCoCo): piso global `jacoco.line.minimum` e piso mais alto para `dev.orbnoc.core` (`jacoco.core.line.minimum`), ambos no `pom.xml`. O resumo do job mostra a cobertura por pacote; suba os pisos aos poucos e nunca reduza sem justificar.
+- **Build e testes**: `mvn verify`, com **gate de cobertura** (JaCoCo): piso global `jacoco.line.minimum` e piso próprio para `dev.orbnoc.core` (`jacoco.core.line.minimum`, hoje 63% com cobertura medida de 65%), ambos no `pom.xml`. O resumo do job mostra a cobertura por pacote; suba os pisos aos poucos e nunca reduza sem justificar.
 - **Frontend**: ESLint com todas as regras como erro e `--max-warnings 0`, testes unitários de `live.js` (Node + jsdom) e E2E com Playwright contra o jar e um PostgreSQL de verdade.
 - **Vulnerabilidades**: OWASP Dependency-Check (falha com CVSS ≥ 7), semanal e na `main`. Precisa do segredo `NVD_API_KEY`; **sem ele o job falha** (nunca fica verde sem varrer).
 - **Actions fixadas por SHA**: `sh ops/pin-actions.sh` resolve os `TODO(sha)`; o job `actions-pinadas` confere (`--check`).
