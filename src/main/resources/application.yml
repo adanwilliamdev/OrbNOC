@@ -8,9 +8,9 @@ spring:
     virtual:
       enabled: true
   jackson:
+    # Jackson 3 (Boot 4): datas já saem em ISO-8601 por padrão (WRITE_DATES_AS_TIMESTAMPS desligado),
+    # então a propriedade spring.jackson.serialization.write-dates-as-timestamps deixou de ser necessária.
     property-naming-strategy: SNAKE_CASE
-    serialization:
-      write-dates-as-timestamps: false
   flyway:
     # Todo ajuste de schema vira uma nova migração (V2, V3, ...); nunca edite uma já publicada.
     clean-disabled: true
