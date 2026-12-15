@@ -6,3 +6,11 @@ target/
 .env.*
 docs/
 *.md
+node_modules/
+tests/
+e2e/
+package.json
+package-lock.json
+eslint.config.js
+playwright-report/
+test-results/
