@@ -205,23 +205,15 @@ A configuração é realizada por variáveis de ambiente. Consulte o arquivo [`.
 
 ### ⚡ Otimizações de Performance
 
-- **JPA/Hibernate removido.** A persistência usa `spring-boot-starter-jdbc` e `JdbcTemplate` com SQL explícito
-  (`INSERT ... RETURNING id`, `JOIN`s no lugar de lazy loading). Menos classes carregadas, sem *bootstrap* do
-  Hibernate e sem proxies/dirty checking: o início fica mais rápido e o consumo de memória menor.
+- **Persistência com JDBC puro.** A camada de dados usa `spring-boot-starter-jdbc` e `JdbcTemplate` com SQL explícito
+  (`INSERT ... RETURNING id`, `JOIN`s). Sem ORM, não há *bootstrap* de framework de persistência, proxies nem dirty
+  checking: o início é mais rápido, o consumo de memória menor e cada consulta é visível e testável.
 - **`spring.main.lazy-initialization=true`.** Os beans são criados sob demanda. Flyway, os *runners*
   (`AdminBootstrap`, `DemoSeed`) e o monitor (`ApplicationReadyEvent`) continuam sendo executados na inicialização.
 - **Seed controlado por propriedade.** `DemoSeed` só existe com `orbnoc.demo.seed=true` (`ORBNOC_DEMO_SEED`) e checa
   `existsByUserIdAndIp` antes de inserir.
 - **Health sem banco.** `GET /health/live` responde `200` sem tocar no banco (usado pelo `HEALTHCHECK` do Docker);
   `GET /health` continua verificando banco e monitor.
-
-| Métrica | Antes (JPA) | Depois (JDBC) |
-|---|---|---|
-| Tempo de boot | _medir_ | _medir_ |
-| Memória (RSS após o boot) | _medir_ | _medir_ |
-
-> Meça com o mesmo hardware e `JAVA_OPTS`: o tempo de boot aparece no log (`Started OrbNocApplication in X s`) e a
-> memória com `docker stats`. Preencha a tabela com os seus números.
 
 ### Recuperação de acesso administrativo
 
