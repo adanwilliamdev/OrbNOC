@@ -42,8 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Monitor em segundo plano (dentro do mesmo processo). A cada tick escolhe os dispositivos
  * vencidos (filtro no SQL), sonda em paralelo (limitado por MONITOR_CONCURRENCY), grava o
- * resultado em lote e publica as mudanças em tempo real. Também consolida métricas por hora e
- * aplica a retenção (em lotes).
+ * resultado em lote e publica as mudanças em tempo real. As notificações não saem daqui: os eventos
+ * entram numa fila no banco, junto com a transação da rodada, e o {@link NotificationDispatcher} as
+ * entrega. Também consolida métricas por hora e aplica a retenção (em lotes).
  *
  * <p>A rodada roda em outra thread: se ela demorar mais que o tick (muitos hosts offline), o tick
  * seguinte é pulado (e contado em {@code orbnoc_monitor_ticks_skipped}), mas o heartbeat continua
@@ -67,15 +68,13 @@ public class MonitorWorker {
     private final SlaService sla;
     private final Prober prober;
     private final RealtimeHub hub;
-    private final Notifier notifier;
+    private final NotificationDispatcher dispatcher;
     private final ProbeRunner runner;
-    private final WebhookService webhooks;
     private final LeaderLock leader;
     private final RateLimiter rateLimiter;
     private final TransactionTemplate tx;
     private final Timer roundTimer;
     private final Counter skippedTicks;
-    private final Counter suppressedNotifications;
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "orbnoc-monitor");
@@ -106,9 +105,8 @@ public class MonitorWorker {
             SlaService sla,
             Prober prober,
             RealtimeHub hub,
-            Notifier notifier,
+            NotificationDispatcher dispatcher,
             ProbeRunner runner,
-            WebhookService webhooks,
             LeaderLock leader,
             RateLimiter rateLimiter,
             MeterRegistry meters,
@@ -124,9 +122,8 @@ public class MonitorWorker {
         this.sla = sla;
         this.prober = prober;
         this.hub = hub;
-        this.notifier = notifier;
+        this.dispatcher = dispatcher;
         this.runner = runner;
-        this.webhooks = webhooks;
         this.leader = leader;
         this.rateLimiter = rateLimiter;
         this.tx = tx;
@@ -136,10 +133,6 @@ public class MonitorWorker {
                 .register(meters);
         this.skippedTicks = Counter.builder("orbnoc.monitor.ticks.skipped")
                 .description("Ticks pulados porque a rodada anterior ainda estava em andamento")
-                .register(meters);
-        this.suppressedNotifications = Counter.builder("orbnoc.notifications")
-                .tag("outcome", "suppressed")
-                .description("Notificações")
                 .register(meters);
     }
 
@@ -182,6 +175,7 @@ public class MonitorWorker {
             Instant now = Instant.now();
             if (leader.isLeader()) {
                 startRoundIfIdle();
+                dispatcher.dispatchAsync(); // também recolhe o que sobrou de antes de um restart
                 if (Duration.between(lastRollup, now).getSeconds() >= 60) {
                     sla.rollupRecent(now);
                     lastRollup = now;
@@ -210,6 +204,7 @@ public class MonitorWorker {
             roundExecutor.execute(() -> {
                 try {
                     lastRound = runRound(Instant.now());
+                    dispatcher.dispatchAsync(); // sem esperar o próximo tick
                 } catch (Exception e) {
                     log.error("Falha na rodada do monitor", e);
                 } finally {
@@ -253,33 +248,12 @@ public class MonitorWorker {
         Set<Long> users = new LinkedHashSet<>();
         for (Device d : touched.values()) users.add(d.getUserId());
         for (Long userId : users) hub.publishDevices(userId);
-        for (Event event : created) {
-            hub.publishEvent(event);
-            Device device = touched.get(event.getDeviceId());
-            if (device == null) continue;
-            if (suppressed(device, event, now)) {
-                suppressedNotifications.increment();
-                continue;
-            }
-            Notifier.Target target = notifier.loadTarget(event.getUserId(), true);
-            if (target != null) notifier.sendAsync(target, Notifier.format(device, event));
-            webhooks.notifyAsync(event.getUserId(), device, event);
-        }
+        for (Event event : created) hub.publishEvent(event);
         long elapsed = System.nanoTime() - started;
         roundTimer.record(elapsed, TimeUnit.NANOSECONDS);
         long millis = elapsed / 1_000_000;
         log.debug("Rodada: {} dispositivos em {} ms, {} evento(s)", due.size(), millis, created.size());
         return new Round(due.size(), millis);
-    }
-
-    /**
-     * Silencia a notificação (o evento continua registrado): dispositivo em manutenção, ou queda e
-     * latência de um dispositivo cujo "pai" na topologia já está offline (o alerta do pai basta).
-     */
-    private boolean suppressed(Device device, Event event, Instant now) {
-        if (device.inMaintenance(now)) return true;
-        boolean alertKind = "offline".equals(event.getKind()) || "sla_breach".equals(event.getKind());
-        return alertKind && device.getParentId() != null && devices.hasOfflineAncestor(device.getId());
     }
 
     private ProbeResult probe(DueTarget target) {
