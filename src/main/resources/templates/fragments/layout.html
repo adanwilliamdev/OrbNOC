@@ -4,9 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#0d0d0e">
   <title th:text="${title} + ' · OrbNOC'">OrbNOC</title>
-  <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+  <link rel="icon" type="image/svg+xml" th:href="@{/img/orbnoc.svg}">
+  <link rel="icon" type="image/png" sizes="32x32" th:href="@{/img/icon-32.png}">
+  <link rel="apple-touch-icon" th:href="@{/img/apple-touch-icon.png}">
   <link rel="stylesheet" th:href="@{/css/app.css}">
   <script th:src="@{/js/live.js}" defer></script>
 </head>
@@ -27,7 +29,7 @@
   </svg>
 
   <a class="brand" href="/">
-    <img th:src="@{/favicon.svg}" alt="" width="30" height="30">
+    <img th:src="@{/img/orbnoc.svg}" alt="" width="30" height="30">
     <span>Orb<b>NOC</b></span>
   </a>
 
