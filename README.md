@@ -288,6 +288,16 @@ Como funciona:
 
 Métrica: `orbnoc_webhook_notifications_total{outcome}` (ok, failed, undecryptable).
 
+### Entrega das notificações (fila no banco)
+
+O evento e a intenção de notificar são gravados **na mesma transação** (`events.notify_pending`, migração V6). Quem entrega é o `NotificationDispatcher`: reserva lotes da fila com `FOR UPDATE SKIP LOCKED`, envia ao Telegram e ao webhook e só então marca o evento como concluído (`notified_at`). Consequências:
+
+- Se o processo cair entre gravar o evento e enviar o alerta, nada se perde: a reserva expira (5 min) e o evento é entregue na próxima subida. A garantia é *pelo menos uma vez*; nesse caso raro o mesmo alerta pode chegar duplicado.
+- O destino do Telegram e o webhook de cada usuário são carregados uma vez por lote, não uma vez por evento (importante numa queda em massa).
+- Uma falha definitiva (após `NOTIFICATION_ATTEMPTS` tentativas) encerra o evento e fica no log e na métrica; um destino quebrado não trava os demais alertas.
+- Eventos de dispositivos em manutenção, ou cujo pai na topologia já está offline, continuam registrados mas não notificam (`orbnoc_notifications_total{outcome="suppressed"}`). Eventos pendentes há mais de 24 h são descartados sem envio (`outcome="expired"`).
+- A checagem manual (`POST /api/devices/{id}/ping`) usa o mesmo caminho, então também respeita manutenção e supressão por dependência.
+
 ## 🧪 Desenvolvimento e Testes
 
 Execute os testes e as verificações de compilação:
