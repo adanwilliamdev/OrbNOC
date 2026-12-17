@@ -20,6 +20,9 @@ public class Event {
 
     private Instant acknowledgedAt;
 
+    /** Ainda precisa ser entregue aos canais de notificação (fila gravada junto com o evento). */
+    private boolean notifyPending;
+
     public Event() {}
 
     public Long getId() { return id; }
@@ -45,5 +48,8 @@ public class Event {
 
     public Instant getAcknowledgedAt() { return acknowledgedAt; }
     public void setAcknowledgedAt(Instant acknowledgedAt) { this.acknowledgedAt = acknowledgedAt; }
+
+    public boolean isNotifyPending() { return notifyPending; }
+    public void setNotifyPending(boolean notifyPending) { this.notifyPending = notifyPending; }
 
 }
