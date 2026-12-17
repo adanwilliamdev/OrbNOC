@@ -16,7 +16,7 @@ public class EventService {
         this.events = events;
     }
 
-    /** Deve rodar dentro de uma transação do chamador. */
+    /** Deve rodar dentro de uma transação do chamador: o evento e a fila de notificações são gravados juntos. */
     public Event record(Long userId, Long deviceId, String kind, String severity, String message) {
         Event e = new Event();
         e.setUserId(userId);
@@ -24,6 +24,7 @@ public class EventService {
         e.setKind(kind);
         e.setSeverity(severity);
         e.setMessage(message);
+        e.setNotifyPending(true); // entra na fila de notificações na mesma transação (ver NotificationDispatcher)
         return events.save(e);
     }
 
