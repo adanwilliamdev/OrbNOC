@@ -37,7 +37,8 @@ class MigrationConventionsTest {
                     1, "5acdb27b9a419f8e3740251fa0656b3b9a848772e4fdb74e082f99dbe6a98afd",
                     2, "0007420fb3a85d8437556f4c44778236190d6db301cd280bdca99ceca4d8a2de",
                     3, "08f9087ef41d498106c19267e85b5dc1efb407f2203dca05096aef2e7c8a0bd1",
-                    4, "b362c8136b2b5f04f0630445183f1574ee567ceb814e4a20be3d385139f19229");
+                    4, "b362c8136b2b5f04f0630445183f1574ee567ceb814e4a20be3d385139f19229",
+                    5, "a5fd3eb26b0ebba5ca34e3292e03e58c78ee528cf8b320eb3ddbdaf67d194ccd");
 
     private static Map<Integer, Path> migracoes() throws IOException {
         Map<Integer, Path> porVersao = new TreeMap<>();
