@@ -20,8 +20,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -43,6 +41,14 @@ public class WebhookService {
 
     public record SendResult(boolean ok, String error) {}
 
+    /** Webhook ativo de um usuário, já decifrado. A URL é segredo: o {@code toString} não a mostra. */
+    public record Config(String url, String flavor) {
+        @Override
+        public String toString() {
+            return "Config[flavor=" + flavor + "]";
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(WebhookService.class);
 
     private final NotificationChannelRepository channels;
@@ -53,7 +59,6 @@ public class WebhookService {
     private final TransactionTemplate tx;
     private final int attempts;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     public WebhookService(
             NotificationChannelRepository channels,
@@ -136,33 +141,39 @@ public class WebhookService {
         return send(userId, url, ch.getTarget(), body(ch.getTarget(), "✅ OrbNOC: webhook configurado com sucesso.", null, null));
     }
 
-    /** Envia em segundo plano, se o usuário tiver o webhook ativo. Nunca lança: falhas viram log e métrica. */
-    public void notifyAsync(Long userId, Device device, Event event) {
-        executor.submit(() -> {
-            try {
-                NotificationChannel ch = channels.findByUserIdAndKind(userId, KIND).orElse(null);
-                if (ch == null || !ch.isEnabled() || ch.getSecretEncrypted() == null) return;
-                String url = secretBox.decrypt(ch.getSecretEncrypted());
-                if (url == null) {
-                    meters.counter("orbnoc.webhook.notifications", "outcome", "undecryptable").increment();
-                    return;
-                }
-                String flavor = ch.getTarget() == null ? "generic" : ch.getTarget();
-                String json = body(flavor, text(device, event), device, event);
-                SendResult result = new SendResult(false, "não enviado");
-                for (int attempt = 1; attempt <= attempts; attempt++) {
-                    result = send(userId, url, flavor, json);
-                    if (result.ok()) break;
-                    if (attempt < attempts) Thread.sleep(1000L * attempt);
-                }
-                meters.counter("orbnoc.webhook.notifications", "outcome", result.ok() ? "ok" : "failed").increment();
-                if (!result.ok()) log.warn("Webhook do usuário {} não entregue: {}", userId, result.error());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } catch (RuntimeException e) {
-                log.warn("Falha ao enviar webhook do usuário {}: {}", userId, e.getClass().getSimpleName());
+    /** Webhook ativo do usuário, ou {@code null} se ausente, desligado ou ilegível (chave trocada). */
+    Config loadConfig(Long userId) {
+        NotificationChannel ch = channels.findByUserIdAndKind(userId, KIND).orElse(null);
+        if (ch == null || !ch.isEnabled() || ch.getSecretEncrypted() == null) return null;
+        String url = secretBox.decrypt(ch.getSecretEncrypted());
+        if (url == null) {
+            meters.counter("orbnoc.webhook.notifications", "outcome", "undecryptable").increment();
+            return null;
+        }
+        return new Config(url, ch.getTarget() == null ? "generic" : ch.getTarget());
+    }
+
+    /**
+     * Entrega o evento com novas tentativas (1 s, 2 s, ...); bloqueia a thread que chama. Nunca lança:
+     * falhas viram log e métrica. Se a thread for interrompida, a tentativa é abandonada e a flag de
+     * interrupção fica ligada, para quem chamou saber que a entrega não terminou.
+     */
+    void deliver(Long userId, Config config, Device device, Event event) {
+        try {
+            String json = body(config.flavor(), text(device, event), device, event);
+            SendResult result = new SendResult(false, "não enviado");
+            for (int attempt = 1; attempt <= attempts; attempt++) {
+                result = send(userId, config.url(), config.flavor(), json);
+                if (result.ok()) break;
+                if (attempt < attempts) Thread.sleep(1000L * attempt);
             }
-        });
+            meters.counter("orbnoc.webhook.notifications", "outcome", result.ok() ? "ok" : "failed").increment();
+            if (!result.ok()) log.warn("Webhook do usuário {} não entregue: {}", userId, result.error());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException e) {
+            log.warn("Falha ao enviar webhook do usuário {}: {}", userId, e.getClass().getSimpleName());
+        }
     }
 
     SendResult send(Long userId, String url, String flavor, String json) {
