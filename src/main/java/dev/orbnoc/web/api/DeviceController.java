@@ -11,10 +11,9 @@ import dev.orbnoc.repo.DeviceRepository;
 import dev.orbnoc.service.AuthService;
 import dev.orbnoc.service.CheckService;
 import dev.orbnoc.service.DeviceService;
-import dev.orbnoc.service.Notifier;
+import dev.orbnoc.service.NotificationDispatcher;
 import dev.orbnoc.service.ProbeRunner;
 import dev.orbnoc.service.RealtimeHub;
-import dev.orbnoc.service.WebhookService;
 import dev.orbnoc.service.TargetPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
@@ -43,11 +42,10 @@ public class DeviceController {
     private final DeviceRepository devices;
     private final CheckService checks;
     private final RealtimeHub hub;
-    private final Notifier notifier;
+    private final NotificationDispatcher dispatcher;
     private final OrbNocProperties props;
     private final TargetPolicy policy;
     private final ProbeRunner runner;
-    private final WebhookService webhooks;
     private final TransactionTemplate tx;
 
     public DeviceController(
@@ -56,22 +54,20 @@ public class DeviceController {
             DeviceRepository devices,
             CheckService checks,
             RealtimeHub hub,
-            Notifier notifier,
+            NotificationDispatcher dispatcher,
             OrbNocProperties props,
             TargetPolicy policy,
             ProbeRunner runner,
-            WebhookService webhooks,
             TransactionTemplate tx) {
         this.auth = auth;
         this.service = service;
         this.devices = devices;
         this.checks = checks;
         this.hub = hub;
-        this.notifier = notifier;
+        this.dispatcher = dispatcher;
         this.props = props;
         this.policy = policy;
         this.runner = runner;
-        this.webhooks = webhooks;
         this.tx = tx;
     }
 
@@ -135,12 +131,8 @@ public class DeviceController {
         });
         Device d = updated[0];
         hub.publishDevices(user.getId());
-        Notifier.Target target = created.isEmpty() ? null : notifier.loadTarget(user.getId(), true);
-        for (Event event : created) {
-            hub.publishEvent(event);
-            if (target != null) notifier.sendAsync(target, Notifier.format(d, event));
-            webhooks.notifyAsync(user.getId(), d, event);
-        }
+        for (Event event : created) hub.publishEvent(event);
+        if (!created.isEmpty()) dispatcher.dispatchAsync(); // os eventos já estão na fila de notificações
         return new Dto.DevicePingOut(
                 d.getId(), d.getName(), d.getIp(), d.getStatus(), finalResult.ok() ? finalResult.latencyMs() : null,
                 finalResult.method(), finalResult.ok() ? null : finalResult.error(), now);
