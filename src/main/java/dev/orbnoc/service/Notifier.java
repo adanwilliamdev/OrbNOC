@@ -14,8 +14,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +42,6 @@ public class Notifier {
     private final MeterRegistry meters;
     private final int attempts;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     public Notifier(
             NotificationChannelRepository channels,
@@ -97,7 +94,7 @@ public class Notifier {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             JsonNode json = mapper.readTree(response.body());
             if (json.path("ok").asBoolean(false)) return new SendResult(true, null);
-            String description = json.path("description").asText("erro do Telegram");
+            String description = json.path("description").asString("erro do Telegram");
             return new SendResult(false, description.length() > 200 ? description.substring(0, 200) : description);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -109,13 +106,10 @@ public class Notifier {
     }
 
     /**
-     * Envio em segundo plano com novas tentativas (espera 1 s, 2 s, ... entre elas). Falhas
+     * Envio com novas tentativas (espera 1 s, 2 s, ... entre elas); bloqueia a thread que chama, por
+     * isso quem entrega ({@link NotificationDispatcher}) roda em thread virtual própria. Falhas
      * definitivas ficam no log (sem o token) e na métrica {@code orbnoc_notifications_total{outcome="failed"}}.
      */
-    public void sendAsync(Target target, String html) {
-        executor.submit(() -> sendWithRetry(target, html));
-    }
-
     SendResult sendWithRetry(Target target, String html) {
         SendResult result = new SendResult(false, "não enviado");
         for (int attempt = 1; attempt <= attempts; attempt++) {
