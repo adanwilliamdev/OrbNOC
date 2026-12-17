@@ -29,7 +29,7 @@ spring:
         strategy:
           content:
             enabled: true
-            paths: /css/**,/js/**,/favicon.svg
+            paths: /css/**,/js/**,/img/**
       cache:
         cachecontrol:
           max-age: 365d
