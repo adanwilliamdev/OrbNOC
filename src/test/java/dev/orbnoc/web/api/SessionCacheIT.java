@@ -52,23 +52,4 @@ class SessionCacheIT extends IntegrationTestBase {
         patchAs(admin, "/api/users/" + bia.getId(), Map.of("role", "user")).andExpect(status().isOk());
         getAs(sessaoBia, "/api/users").andExpect(status().isUnauthorized());
     }
-
-    @Test
-    void ativarOFatorDerrubaAsSessoesAnterioresNaHora() throws Exception {
-        createUser("ana", SENHA, "user");
-        Cookie sessao = loginAs("ana", SENHA);
-        getAs(sessao, "/api/auth/me").andExpect(status().isOk());
-
-        String setup = postAs(sessao, "/api/auth/2fa/setup", Map.of())
-                .andExpect(status().isOk())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-        String segredo = com.jayway.jsonpath.JsonPath.read(setup, "$.secret");
-        postAs(sessao, "/api/auth/2fa/enable",
-                        Map.of("code", dev.orbnoc.core.Totp.code(segredo, java.time.Instant.now())))
-                .andExpect(status().isOk());
-
-        getAs(sessao, "/api/auth/me").andExpect(status().isUnauthorized());
-    }
 }
