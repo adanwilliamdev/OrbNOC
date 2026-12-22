@@ -28,7 +28,7 @@
     <!-- Piso de cobertura de LINHAS (0.00 a 1.00) aplicado no "mvn verify". Ajuste conforme o
          relatório do CI e vá subindo aos poucos; nunca reduza sem justificar no PR. -->
     <jacoco.line.minimum>0.60</jacoco.line.minimum>
-    <!-- Piso mais alto só para dev.orbnoc.core (regras puras de segurança: TOTP, SecretBox, NetGuard,
+    <!-- Piso mais alto só para dev.orbnoc.core (regras puras de segurança: SecretBox, NetGuard,
          rate limit, máquina de estados). Medido no CI em 15/12/2026: 65%; o piso fica 2 pontos abaixo
          para barrar regressões. Suba junto com o global, escrevendo testes para o que falta; o resumo do CI mostra a cobertura
          por pacote para calibrar. -->
