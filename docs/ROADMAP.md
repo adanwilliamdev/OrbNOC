@@ -25,3 +25,4 @@
 - A checagem DNS usa o resolvedor do servidor onde o OrbNOC roda; não há como escolher outro servidor de nomes.
 - O envio de webhook valida o destino e depois deixa o cliente HTTP do JDK resolver o nome de novo; uma janela curta de DNS rebinding continua possível. Em ambientes sensíveis, use `ALLOW_PRIVATE_NETWORKS=false` e `USER_ALLOWED_CIDRS`.
 - HTTP/HTTPS é HTTP/1.1 sem compressão, redirecionamentos, autenticação ou corpo de requisição (somente `GET`).
+- Não há verificação em duas etapas: o acesso depende só de usuário e senha.
