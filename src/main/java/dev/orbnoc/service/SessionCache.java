@@ -69,7 +69,7 @@ public class SessionCache {
         entries.put(new Key(userId, tokenVersion, sid), new Entry(user.copy(), nanoClock.getAsLong() + ttlNanos));
     }
 
-    /** Descarta tudo do usuário: troca de senha, 2FA, papel, desativação, logout, remoção. */
+    /** Descarta tudo do usuário: troca de senha, papel, desativação, logout, remoção. */
     public void evictUser(long userId) {
         if (!enabled()) return;
         entries.keySet().removeIf(k -> k.userId() == userId);
