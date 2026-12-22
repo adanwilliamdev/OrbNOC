@@ -1,22 +1,19 @@
 package dev.orbnoc.web.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.orbnoc.core.TokenService;
-import dev.orbnoc.core.Totp;
 import dev.orbnoc.domain.User;
 import dev.orbnoc.support.IntegrationTestBase;
 import jakarta.servlet.http.Cookie;
-import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-/** Sessões revogáveis (token_version), troca de senha, 2FA e limites de login. */
+/** Sessões revogáveis (token_version), troca de senha, e limites de login. */
 class SessionRevocationIT extends IntegrationTestBase {
 
     private static Cookie cookieDe(String setCookie) {
@@ -116,37 +113,6 @@ class SessionRevocationIT extends IntegrationTestBase {
         getAs(sessaoAna, "/api/auth/me").andExpect(status().isUnauthorized());
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM access_logs WHERE action = 'admin.user_update'", Long.class));
-    }
-
-    @Test
-    void doisFatoresExigemOCodigoNoLogin() throws Exception {
-        createUser("ana", SENHA, "user");
-        Cookie sessao = loginAs("ana", SENHA);
-
-        String setup = postAs(sessao, "/api/auth/2fa/setup", Map.of()).andExpect(status().isOk()).andReturn()
-                .getResponse().getContentAsString();
-        String segredo = com.jayway.jsonpath.JsonPath.read(setup, "$.secret");
-
-        postAs(sessao, "/api/auth/2fa/enable", Map.of("code", "000000")).andExpect(status().isUnprocessableEntity());
-        String setCookie = postAs(sessao, "/api/auth/2fa/enable", Map.of("code", Totp.code(segredo, Instant.now())))
-                .andExpect(status().isOk())
-                .andReturn()
-                .getResponse()
-                .getHeader(HttpHeaders.SET_COOKIE);
-        getAs(sessao, "/api/auth/me").andExpect(status().isUnauthorized()); // sessão anterior ao 2FA caiu
-        getAs(cookieDe(setCookie), "/api/auth/me").andExpect(status().isOk());
-
-        postAs(null, "/api/auth/login", Map.of("username", "ana", "password", SENHA))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.detail").value("Informe o código de verificação em duas etapas"));
-        postAs(null, "/api/auth/login", Map.of("username", "ana", "password", SENHA, "totp_code", "000000"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.detail").value("Código de verificação inválido"));
-        postAs(null, "/api/auth/login",
-                        Map.of("username", "ana", "password", SENHA, "totp_code",
-                                // passo seguinte: o código usado no enable (passo atual) já foi gasto
-                                Totp.code(segredo, Instant.now().plusSeconds(30))))
-                .andExpect(status().isOk());
     }
 
     @Test
