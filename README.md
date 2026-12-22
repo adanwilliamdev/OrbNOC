@@ -4,10 +4,8 @@
   <img src="docs/img/OrbNOC_capa.png" alt="OrbNOC" width="720">
 </p>
 
-<h1 align="center">OrbNOC</h1>
-
 <p align="center">
-  Plataforma de monitoramento de redes em tempo real, desenvolvida 100% em Java.
+  Plataforma de monitoramento de redes em tempo real, com backend em Java e interface web em Thymeleaf, CSS e JavaScript.
 </p>
 
 <p align="center">
@@ -24,6 +22,20 @@
 O OrbNOC é uma plataforma de monitoramento de infraestrutura de rede que acompanha a disponibilidade e a latência de roteadores, switches, servidores e serviços.
 
 Com atualização em tempo real, alertas automatizados e relatórios de SLA, a aplicação permite identificar indisponibilidades, acompanhar métricas e centralizar a visibilidade operacional em um único painel.
+
+## 🖼️ Telas
+
+<!-- telas:inicio -->
+> As imagens abaixo são pré-visualizações geradas a partir dos templates e do CSS do projeto, com dados fictícios. Para capturar todas as telas da aplicação em execução, rode `E2E_PASSWORD='sua-senha' node e2e/capturar-telas.js`.
+
+### Login
+
+![Login](docs/img/telas/login.png)
+
+### Usuários
+
+![Usuários](docs/img/telas/usuarios.png)
+<!-- telas:fim -->
 
 ## ✨ Recursos
 
@@ -191,12 +203,15 @@ A configuração é realizada por variáveis de ambiente. Consulte o arquivo [`.
 | `ADMIN_USERNAME` | `admin` | Nome do administrador inicial. |
 | `ADMIN_EMAIL` | — | E-mail do administrador inicial. |
 | `ADMIN_PASSWORD` | Vazio | Senha do administrador inicial. |
-| `ADMIN_FORCE_RESET` | `false` | Redefine a senha de um administrador existente e remove o 2FA dele. |
+| `ADMIN_FORCE_RESET` | `false` | Redefine a senha de um administrador existente. |
 | `AUTH_CACHE_SECONDS` | `5` | Cache do usuário/sessão por requisição (0 = desligado). Revogações de outra réplica levam até este tempo para valer. |
 | `REGISTRATION_ENABLED` | `false` | Habilita o cadastro de usuários pela tela de login. |
 | `PUBLIC_URL` | `http://localhost:8080` | URL pública da aplicação. |
 | `EXTRA_ORIGINS` | — | Origens adicionais permitidas nas requisições que alteram estado. |
-| `COOKIE_SECURE` | `true` em produção | Restringe o envio do cookie a conexões HTTPS. |
+| `COOKIE_SECURE` | `auto` (`true` em produção); no `docker-compose.yml`, `false` | Restringe o envio do cookie a conexões HTTPS. |
+| `LOGIN_MAX_ATTEMPTS` | `8` | Falhas de login permitidas por IP e usuário dentro da janela. |
+| `LOGIN_WINDOW_SECONDS` | `900` | Duração da janela de tentativas de login. |
+| `USER_ALLOWED_CIDRS` | Vazio | Redes privadas que usuários comuns podem monitorar (vazio = sem restrição extra). |
 | `ALLOW_PRIVATE_NETWORKS` | `true` | Quando `false`, bloqueia alvos em redes privadas. |
 | `ORBNOC_DEMO_SEED` | `false` | Semeia hosts de demonstração na inicialização (`SEED_DEMO_HOSTS` continua aceito). |
 | `MONITOR_CONCURRENCY` | `20` | Número de verificações simultâneas. |
@@ -225,6 +240,10 @@ sh ops/measure-boot.sh target/orbnoc.jar 5   # boot e RSS, mediana de 5 rodadas
 
 Ao comparar versões, rode as duas no mesmo equipamento e com o mesmo `JAVA_OPTS`.
 
+### ⬆️ Atualizando de uma versão com 2FA
+
+A migração `V7` roda automaticamente na inicialização e **apaga** os segredos TOTP e os códigos de recuperação. Faça um backup do banco antes e não mantenha réplicas da versão antiga rodando durante a atualização. Depois dela, o login pede apenas usuário e senha.
+
 ### Recuperação de acesso administrativo
 
 1. Defina `ADMIN_PASSWORD` com a nova senha.
@@ -238,7 +257,7 @@ Ao comparar versões, rode as duas no mesmo equipamento e com o mesmo `JAVA_OPTS
 
 Resumo (o detalhe completo está em [docs/SEGURANCA.md](docs/SEGURANCA.md)):
 
-- Senhas com Argon2, limite de tentativas (compartilhado no PostgreSQL), sessões revogáveis e 2FA (TOTP) com códigos de recuperação.
+- Senhas com Argon2, limite de tentativas (compartilhado no PostgreSQL), sessões revogáveis. O login usa somente usuário e senha (sem verificação em duas etapas). Em instalações expostas à internet, restrinja o acesso por VPN, lista de IPs ou autenticação no proxy.
 - Proteção CSRF por origem, CSP, `X-Frame-Options`, `nosniff` e HSTS em produção.
 - Alvos validados (loopback, link-local, metadados de nuvem e reservados bloqueados; redes privadas configuráveis) e comandos de diagnóstico sem shell.
 - Segredos no banco cifrados, com rotação de chaves.
@@ -352,7 +371,7 @@ dev.orbnoc.support.IntegrationTestBase
 O workflow `.github/workflows/ci.yml` roda a cada push e pull request:
 
 - **Formatação**: `mvn spotless:check` (corrija com `mvn spotless:apply`).
-- **Build e testes**: `mvn verify`, com **gate de cobertura** (JaCoCo): piso global `jacoco.line.minimum` e piso próprio para `dev.orbnoc.core` (`jacoco.core.line.minimum`, hoje 63% com cobertura medida de 65%), ambos no `pom.xml`. O resumo do job mostra a cobertura por pacote; suba os pisos aos poucos e nunca reduza sem justificar.
+- **Build e testes**: `mvn verify`, com **gate de cobertura** (JaCoCo): piso global `jacoco.line.minimum` e piso próprio para `dev.orbnoc.core` (`jacoco.core.line.minimum`, hoje 63%), ambos no `pom.xml`. O resumo do job mostra a cobertura por pacote; suba os pisos aos poucos e nunca reduza sem justificar.
 - **Frontend**: ESLint com todas as regras como erro e `--max-warnings 0`, testes unitários de `live.js` (Node + jsdom) e E2E com Playwright contra o jar e um PostgreSQL de verdade.
 - **Vulnerabilidades**: OWASP Dependency-Check (falha com CVSS ≥ 7), semanal e na `main`. Precisa do segredo `NVD_API_KEY`; **sem ele o job falha** (nunca fica verde sem varrer).
 - **Actions fixadas por SHA**: `sh ops/pin-actions.sh` resolve os `TODO(sha)`; o job `actions-pinadas` confere (`--check`).
