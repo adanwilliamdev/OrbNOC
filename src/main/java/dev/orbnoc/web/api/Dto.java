@@ -28,12 +28,10 @@ public final class Dto {
             String role,
             @JsonProperty("is_active") boolean active,
             Instant createdAt,
-            Instant lastLogin,
-            boolean totpEnabled) {
+            Instant lastLogin) {
         public static UserAdminOut from(User u) {
             return new UserAdminOut(
-                    u.getId(), u.getUsername(), u.getEmail(), u.getRole(), u.isActive(), u.getCreatedAt(), u.getLastLogin(),
-                    u.isTotpEnabled());
+                    u.getId(), u.getUsername(), u.getEmail(), u.getRole(), u.isActive(), u.getCreatedAt(), u.getLastLogin());
         }
     }
 
@@ -114,11 +112,10 @@ public final class Dto {
 
     // ---- entrada -----------------------------------------------------------------------------
 
-    public record LoginIn(String username, String password, String totpCode) {}
+    public record LoginIn(String username, String password) {}
 
     public record PasswordChangeIn(String currentPassword, String newPassword) {}
 
-    public record TotpCodeIn(String code, String password) {}
 
     public record RegisterIn(String username, String email, String password) {}
 
