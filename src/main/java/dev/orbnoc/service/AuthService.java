@@ -60,7 +60,7 @@ public class AuthService {
 
     /**
      * Usuário ativo dono da sessão, desde que a versão do token ainda seja a do banco (trocar a
-     * senha ou ativar o 2FA incrementa {@code token_version} e derruba todos os tokens antigos) e,
+     * senha, por exemplo, incrementa {@code token_version} e derruba todos os tokens antigos) e,
      * quando o token traz um {@code sid}, que a sessão individual ainda exista (o logout a remove).
      * Tokens sem {@code sid} são anteriores às sessões por login e valem até expirar.
      *
