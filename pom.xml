@@ -25,6 +25,12 @@
     <jacoco.version>0.8.16</jacoco.version>
     <spotless.version>3.4.0</spotless.version>
     <dependency-check.version>12.2.2</dependency-check.version>
+    <!-- Override de versão do Tomcat incorporado.
+         CVE-2026-118028 (CRITICAL, CVSS 9.1) — tomcat-embed-core 11.0.27 afetado
+         (RedirectValve [F]/[G]/[R] não interrompe o processamento).
+         Corrigido em 11.0.29. O BOM do Spring Boot 4.1.3 ainda gerencia 11.0.27.
+         Adicionado em 2026-12-23; remover quando o BOM do Boot incluir Tomcat >= 11.0.29. -->
+    <tomcat.version>11.0.29</tomcat.version>
     <!-- Piso de cobertura de LINHAS (0.00 a 1.00) aplicado no "mvn verify". Ajuste conforme o
          relatório do CI e vá subindo aos poucos; nunca reduza sem justificar no PR. -->
     <jacoco.line.minimum>0.60</jacoco.line.minimum>
@@ -35,10 +41,11 @@
     <jacoco.core.line.minimum>0.63</jacoco.core.line.minimum>
     <archunit.version>1.4.0</archunit.version>
     <pitest.version>1.17.4</pitest.version>
-    <!-- Sem overrides de versão: o BOM do Spring Boot 4.1 (Tomcat 11, Jackson 3, Spring Framework 7,
-         Spring Security 7, Testcontainers 2) já traz as correções que exigiam overrides na 3.5. Se o
-         Trivy/Dependency-Check apontar uma CVE com correção aberta, adicione o override aqui, com a CVE
-         e a data, e remova quando o BOM alcançar. -->
+    <!-- Overrides de versão: o BOM do Spring Boot 4.1 (Tomcat 11, Jackson 3, Spring Framework 7,
+         Spring Security 7, Testcontainers 2) já traz a maioria das correções que exigiam overrides
+         na 3.5. Exceção atual: tomcat.version acima (CVE-2026-118028). Se o Trivy/Dependency-Check
+         apontar outra CVE com correção aberta, adicione o override aqui, com a CVE e a data, e
+         remova quando o BOM alcançar. -->
   </properties>
 
   <dependencies>
