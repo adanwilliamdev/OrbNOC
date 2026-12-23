@@ -4,6 +4,7 @@ import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.core.HostRejectedException;
 import dev.orbnoc.core.ProbeResult;
 import dev.orbnoc.core.Prober;
+import dev.orbnoc.core.RateLimiter;
 import dev.orbnoc.domain.Device;
 import dev.orbnoc.domain.Event;
 import dev.orbnoc.domain.User;
@@ -37,6 +38,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/devices")
 public class DeviceController {
 
+    /** Ping manual e teste de porta por usuário; folgado para o botão "testar todos". */
+    static final int MANUAL_CHECKS_PER_MINUTE = 120;
+
     private final AuthService auth;
     private final DeviceService service;
     private final DeviceRepository devices;
@@ -47,6 +51,7 @@ public class DeviceController {
     private final TargetPolicy policy;
     private final ProbeRunner runner;
     private final TransactionTemplate tx;
+    private final RateLimiter limiter;
 
     public DeviceController(
             AuthService auth,
@@ -58,7 +63,8 @@ public class DeviceController {
             OrbNocProperties props,
             TargetPolicy policy,
             ProbeRunner runner,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            RateLimiter limiter) {
         this.auth = auth;
         this.service = service;
         this.devices = devices;
@@ -69,6 +75,13 @@ public class DeviceController {
         this.policy = policy;
         this.runner = runner;
         this.tx = tx;
+        this.limiter = limiter;
+    }
+
+    private void throttle(Long userId) {
+        if (limiter.hit("manual-check:" + userId, 60) > MANUAL_CHECKS_PER_MINUTE) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Muitas checagens manuais; aguarde um minuto");
+        }
     }
 
     @GetMapping
@@ -120,12 +133,16 @@ public class DeviceController {
     Dto.DevicePingOut ping(@PathVariable Long id, HttpServletRequest request) {
         User user = auth.requireUser(request);
         Device snapshot = service.get(user.getId(), id);
+        throttle(user.getId());
         ProbeResult finalResult = runner.run(ProbeRunner.Target.of(snapshot), "admin".equals(user.getRole()));
         Instant now = Instant.now();
         List<Event> created = new ArrayList<>();
         Device[] updated = new Device[1];
         tx.executeWithoutResult(status -> {
-            Device d = devices.findByIdAndUserId(id, user.getId()).orElseThrow(() -> ApiException.notFound("Dispositivo não encontrado"));
+            // trava a linha: o dono já foi conferido acima e não muda
+            Device d = devices.lockByIdInOrderByIdAsc(List.of(id)).stream()
+                    .findFirst()
+                    .orElseThrow(() -> ApiException.notFound("Dispositivo não encontrado"));
             created.addAll(checks.apply(d, finalResult, now));
             updated[0] = d;
         });
@@ -143,6 +160,7 @@ public class DeviceController {
         User user = auth.requireUser(request);
         Device d = service.get(user.getId(), id);
         int port = Validate.range(body.port(), "Porta", 1, 65535);
+        throttle(user.getId());
         String address;
         try {
             address = policy.resolveForUser(d.getIp(), user.getId()).get(0);
