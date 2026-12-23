@@ -169,6 +169,19 @@ class DeviceApiIT extends IntegrationTestBase {
     // ---- checagem manual (ping) ---------------------------------------------------------------
 
     @Test
+    void checagensManuaisTemLimitePorUsuario() throws Exception {
+        probeReturns(up(5.0));
+        long id = createDevice(ana, "Limite", "10.0.0.12", 3);
+        String ping = "/api/devices/" + id + "/ping";
+        for (int i = 0; i < DeviceController.MANUAL_CHECKS_PER_MINUTE; i++) {
+            postAs(ana, ping, null).andExpect(status().isOk());
+        }
+
+        postAs(ana, ping, null).andExpect(status().isTooManyRequests());
+        postAs(ana, "/api/devices/" + id + "/check-port", Map.of("port", 22)).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void pingOnlineAtualizaEstadoEGravaMetrica() throws Exception {
         probeReturns(up(12.5));
         long id = createDevice(ana, "Gateway", "10.0.0.10", 3);
