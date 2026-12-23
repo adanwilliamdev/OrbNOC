@@ -240,7 +240,7 @@ public class MonitorWorker {
         Map<Long, Device> touched = new HashMap<>();
         tx.executeWithoutResult(status -> {
             List<Long> ids = due.stream().map(DueTarget::id).toList();
-            List<Device> loaded = devices.findByIdInOrderByIdAsc(ids);
+            List<Device> loaded = devices.lockByIdInOrderByIdAsc(ids);
             created.addAll(checks.applyAll(loaded, results, now));
             for (Device device : loaded) touched.put(device.getId(), device);
         });
