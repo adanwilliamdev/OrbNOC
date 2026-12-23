@@ -97,6 +97,27 @@ public class DeviceRepository {
                 new MapSqlParameterSource("ids", ids), MAPPER);
     }
 
+    /**
+     * Como {@link #findByIdInOrderByIdAsc}, mas trava as linhas até o fim da transação, para o monitor e
+     * a checagem manual não aplicarem resultados sobre o mesmo estado antigo. {@code NO KEY} mantém
+     * livres as inserções que só referenciam o dispositivo; a ordem por id evita deadlock entre rodadas.
+     */
+    public List<Device> lockByIdInOrderByIdAsc(Collection<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        return named.query(
+                "SELECT " + COLUMNS + " FROM devices d WHERE d.id IN (:ids) ORDER BY d.id FOR NO KEY UPDATE",
+                new MapSqlParameterSource("ids", ids), MAPPER);
+    }
+
+    /**
+     * Antes de excluir: trava o dispositivo e os filhos (que o {@code ON DELETE SET NULL} altera) na
+     * mesma ordem usada pelo monitor.
+     */
+    public void lockForDelete(Long id) {
+        jdbc.queryForList(
+                "SELECT id FROM devices WHERE id = ? OR parent_id = ? ORDER BY id FOR UPDATE", Long.class, id, id);
+    }
+
     /** Dados mínimos para sondar um dispositivo; {@code ownerAdmin} define a política de alvos. */
     public record DueTarget(
             Long id,
