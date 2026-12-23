@@ -174,6 +174,7 @@ public class DeviceService {
     @Transactional
     public Device delete(Long userId, Long id) {
         Device d = get(userId, id);
+        devices.lockForDelete(id);
         devices.delete(d); // métricas em cascata; eventos ficam sem vínculo (SET NULL)
         return d;
     }
