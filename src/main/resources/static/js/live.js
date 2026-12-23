@@ -100,7 +100,7 @@
     }
     let data = null;
     try { data = await response.json(); } catch { /* resposta sem corpo */ }
-    if (!response.ok) throw new Error((data && data.detail) || 'Erro ' + response.status);
+    if (!response.ok) throw Object.assign(new Error((data && data.detail) || 'Erro ' + response.status), { status: response.status });
     return data;
   }
 
@@ -605,15 +605,19 @@
       el.classList.add('is-busy');
       let ok = 0;
       let done = 0;
+      let limited = null;
       const label = el.textContent;
       for (const id of ids) {
         el.textContent = 'Testando ' + (++done) + '/' + ids.length;
-        try { const r = await api('/api/devices/' + id + '/ping', { method: 'POST' }); if (!r.error) ok++; } catch { /* conta como falha */ }
+        try { const r = await api('/api/devices/' + id + '/ping', { method: 'POST' }); if (!r.error) ok++; } catch (e) {
+          if (e.status === 429) { limited = e; break; } // as demais também seriam recusadas
+        }
       }
       el.textContent = label;
       el.classList.remove('is-busy');
       el.disabled = false;
-      toast(ok + ' de ' + ids.length + ' responderam', ok === ids.length ? 'ok' : 'warn');
+      if (limited) toast(errorText(limited) + ' (' + (done - 1) + ' de ' + ids.length + ' testados)', 'warn');
+      else toast(ok + ' de ' + ids.length + ' responderam', ok === ids.length ? 'ok' : 'warn');
       refreshFragments();
     },
     async remove(el) {
