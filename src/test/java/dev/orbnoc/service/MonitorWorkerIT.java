@@ -3,6 +3,7 @@ package dev.orbnoc.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -19,9 +20,13 @@ import dev.orbnoc.support.IntegrationTestBase;
 import dev.orbnoc.web.api.Dto;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Ciclo completo do monitor contra o banco real: seleção de dispositivos vencidos, máquina de
@@ -36,6 +41,8 @@ class MonitorWorkerIT extends IntegrationTestBase {
     @Autowired DeviceRepository devices;
     @Autowired MetricRepository metrics;
     @Autowired EventRepository events;
+    @Autowired CheckService checks;
+    @Autowired TransactionTemplate tx;
 
     private User dono;
 
@@ -175,6 +182,27 @@ class MonitorWorkerIT extends IntegrationTestBase {
         Device depois = recarregar(d);
         assertEquals(1, depois.getConsecutiveFailures());
         assertNotNull(depois.getLastError());
+    }
+
+    @Test
+    void rodadaEsperaChecagemConcorrenteENaoDuplicaOAlerta() throws Exception {
+        probeReturns(down());
+        Device d = novoDispositivo("10.0.0.7", 1, null);
+
+        try (var outra = Executors.newSingleThreadExecutor()) {
+            var rodada = tx.execute(status -> {
+                // simula o ping manual: trava o dispositivo e aplica a queda sem confirmar ainda
+                Device travado = devices.lockByIdInOrderByIdAsc(List.of(d.getId())).get(0);
+                checks.apply(travado, down(), T0);
+                var futura = outra.submit(() -> worker.runRound(T0));
+                assertThrows(TimeoutException.class, () -> futura.get(1, TimeUnit.SECONDS), "a rodada deve esperar");
+                return futura;
+            });
+            rodada.get(10, TimeUnit.SECONDS);
+        }
+
+        assertEquals(List.of("offline"), eventos());
+        assertEquals(2, recarregar(d).getConsecutiveFailures());
     }
 
     @Test
