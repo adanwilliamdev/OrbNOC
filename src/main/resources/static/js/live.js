@@ -809,12 +809,12 @@
       const web = v.check_type === 'http' || v.check_type === 'https';
       const body = {
         name: v.name, ip: v.ip, location: v.location || null, check_type: v.check_type,
-        port: ['tcp', 'http', 'https', 'ssl'].includes(v.check_type) ? intOrNull(v.port) : null,
+        port: ['tcp', 'http', 'https', 'ssl', 'snmp'].includes(v.check_type) ? intOrNull(v.port) : null,
         interval_seconds: intOrNull(v.interval_seconds), failure_threshold: intOrNull(v.failure_threshold),
         sla_threshold_ms: intOrNull(v.sla_threshold_ms),
         http_path: web ? (v.http_path || null) : null,
         expected_status: web ? (v.expected_status || null) : null,
-        keyword: web ? (v.keyword || null) : null,
+        keyword: web ? (v.keyword || null) : v.check_type === 'snmp' ? (v.community || null) : null,
         cert_warn_days: ['https', 'ssl'].includes(v.check_type) ? intOrNull(v.cert_warn_days) : null,
         dns_record_type: v.check_type === 'dns' ? v.dns_record_type : null,
         dns_expected: v.check_type === 'dns' ? (v.dns_expected || null) : null,
