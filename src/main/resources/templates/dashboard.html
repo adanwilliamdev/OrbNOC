@@ -40,13 +40,15 @@
             <option value="https">HTTPS (status, palavra-chave e certificado)</option>
             <option value="ssl">Certificado SSL (validade)</option>
             <option value="dns">DNS (resolução)</option>
+            <option value="snmp">SNMP v2c (equipamento de rede)</option>
           </select>
         </label>
-        <label class="field" data-for="tcp http https ssl" hidden><span>Porta</span><input class="input" type="number" name="port" min="1" max="65535" placeholder="padrão do tipo"></label>
+        <label class="field" data-for="tcp http https ssl snmp" hidden><span>Porta</span><input class="input" type="number" name="port" min="1" max="65535" placeholder="padrão do tipo"></label>
         <label class="field" data-for="http https" hidden><span>Caminho</span><input class="input" name="http_path" maxlength="512" placeholder="/saude"></label>
         <label class="field" data-for="http https" hidden><span>Status esperado</span><input class="input" name="expected_status" maxlength="50" placeholder="200-399 (padrão)"></label>
         <label class="field" data-for="http https" hidden><span>Palavra-chave no corpo</span><input class="input" name="keyword" maxlength="255" placeholder="opcional"></label>
         <label class="field" data-for="https ssl" hidden><span>Avisar com (dias)</span><input class="input" type="number" name="cert_warn_days" min="1" max="365" placeholder="14"></label>
+        <label class="field" data-for="snmp" hidden><span>Comunidade SNMP</span><input class="input" name="community" maxlength="255" placeholder="public"></label>
         <label class="field" data-for="dns" hidden><span>Registro</span>
           <select class="input" name="dns_record_type">
             <option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option>
