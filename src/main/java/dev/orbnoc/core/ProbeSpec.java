@@ -19,6 +19,6 @@ public record ProbeSpec(
 
     /** Tipos tratados por {@link ServiceProbes}; icmp e tcp continuam no {@link Prober}. */
     public static boolean isAdvanced(String type) {
-        return "http".equals(type) || "https".equals(type) || "ssl".equals(type) || "dns".equals(type);
+        return "http".equals(type) || "https".equals(type) || "ssl".equals(type) || "dns".equals(type) || "snmp".equals(type);
     }
 }
