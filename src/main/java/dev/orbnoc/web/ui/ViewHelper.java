@@ -103,6 +103,7 @@ public class ViewHelper {
             case "http" -> "HTTP " + path + (d.port() != null ? " (porta " + d.port() + ")" : "");
             case "https" -> "HTTPS " + path + (d.port() != null ? " (porta " + d.port() + ")" : "");
             case "ssl" -> "Certificado SSL" + (d.port() != null ? " (porta " + d.port() + ")" : "");
+            case "snmp" -> "SNMP" + (d.port() != null ? " (porta " + d.port() + ")" : "");
             case "dns" -> "DNS " + (d.dnsRecordType() == null ? "A" : d.dnsRecordType());
             default -> "ICMP (ping)";
         };
