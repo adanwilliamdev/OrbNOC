@@ -53,6 +53,7 @@ public final class ServiceProbes {
             case "https" -> http(spec, true);
             case "ssl" -> ssl(spec);
             case "dns" -> dns(spec);
+            case "snmp" -> SnmpProbe.run(spec);
             default -> ProbeResult.fail(spec.type(), spec.port(), "tipo de checagem desconhecido");
         };
     }
