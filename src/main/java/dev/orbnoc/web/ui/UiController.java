@@ -14,6 +14,7 @@ import dev.orbnoc.web.api.ApiException;
 import dev.orbnoc.web.api.Dto;
 import dev.orbnoc.web.api.ReportController;
 import jakarta.servlet.http.HttpServletRequest;
+import dev.orbnoc.repo.IncidentRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -45,6 +46,7 @@ public class UiController {
     private final UserService users;
     private final DiagnosticFacade diagnostics;
     private final ViewHelper fmt;
+    private final IncidentRepository incidents;
 
     public UiController(
             AuthService auth,
@@ -53,7 +55,8 @@ public class UiController {
             SlaService sla,
             UserService users,
             DiagnosticFacade diagnostics,
-            ViewHelper fmt) {
+            ViewHelper fmt,
+            IncidentRepository incidents) {
         this.auth = auth;
         this.devices = devices;
         this.events = events;
@@ -61,6 +64,7 @@ public class UiController {
         this.users = users;
         this.diagnostics = diagnostics;
         this.fmt = fmt;
+        this.incidents = incidents;
     }
 
     // ---- infraestrutura ------------------------------------------------------------------------------
@@ -215,6 +219,21 @@ public class UiController {
             rows.add(new AlertRow(Dto.EventOut.from(e), e.getDeviceId() == null ? "Dispositivo removido" : names.getOrDefault(e.getDeviceId(), "Dispositivo removido")));
         }
         return rows;
+    }
+
+    // ---- incidentes -------------------------------------------------------------------------------
+
+    @GetMapping("/incidents")
+    String incidents(HttpServletRequest request, Model model, @RequestParam(defaultValue = "7") int dias) {
+        User user = pageUser(request);
+        if (user == null) return "redirect:/login";
+        int period = dias == 1 || dias == 30 ? dias : 7;
+        Instant since = Instant.now().minus(Duration.ofDays(period));
+        base(model, user, "incidents");
+        model.addAttribute("dias", period);
+        model.addAttribute("resumo", incidents.summary(user.getId(), since));
+        model.addAttribute("incidentes", incidents.recent(user.getId(), since));
+        return "incidents";
     }
 
     // ---- alertas ---------------------------------------------------------------------------------------------
