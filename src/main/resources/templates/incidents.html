@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Incidentes')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appbar}"></header>
+<main class="page">
+  <div class="page-head">
+    <div><h1>Incidentes</h1><p class="page-sub">Cada queda, do início à recuperação.</p></div>
+    <div class="segmented"><a th:each="p : ${ {1, 7, 30} }" th:href="@{/incidents(dias=${p})}" th:classappend="${dias == p} ? 'on'" th:text="${p == 1 ? '24 h' : p + ' dias'}"></a></div>
+  </div>
+  <section class="kpis">
+    <article class="kpi"><span class="kpi-label">Incidentes</span><strong class="kpi-value" th:text="${resumo.total()}">0</strong></article>
+    <article class="kpi" th:classappend="${resumo.open() > 0} ? 'kpi-bad'"><span class="kpi-label">Em aberto</span><strong class="kpi-value" th:text="${resumo.open()}">0</strong></article>
+    <article class="kpi"><span class="kpi-label">MTTR</span><strong class="kpi-value" th:text="${resumo.mttr()}">—</strong><span class="kpi-sub">tempo médio até recuperar</span></article>
+  </section>
+  <section class="card" style="overflow-x:auto">
+    <p th:if="${incidentes.isEmpty()}">Nenhum incidente no período.</p>
+    <table class="table" th:unless="${incidentes.isEmpty()}">
+      <thead><tr><th>Dispositivo</th><th>Início (UTC)</th><th>Situação</th><th>Duração</th></tr></thead>
+      <tbody>
+        <tr th:each="i : ${incidentes}">
+          <td th:text="${i.device()}"></td>
+          <td th:text="${#temporals.format(i.startedAt().atZone(T(java.time.ZoneOffset).UTC), 'dd/MM HH:mm')}"></td>
+          <td th:text="${i.open()} ? 'Em aberto' : 'Resolvido'"></td>
+          <td th:text="${i.duration()}"></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<div th:replace="~{fragments/layout :: toasts}"></div>
+</body>
+</html>
