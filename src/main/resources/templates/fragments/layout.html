@@ -36,6 +36,7 @@
   <nav class="nav" aria-label="Principal">
     <a href="/" th:classappend="${nav == 'dashboard'} ? 'active'"><svg><use href="#i-panel"/></svg>Painel</a>
     <a href="/network-map" th:classappend="${nav == 'network-map'} ? 'active'"><svg><use href="#i-map"/></svg>Mapa</a>
+    <a href="/incidents" th:classappend="${nav == 'incidents'} ? 'active'"><svg><use href="#i-bell"/></svg>Incidentes</a>
     <a href="/alerts" th:classappend="${nav == 'alerts'} ? 'active'"><svg><use href="#i-bell"/></svg>Alertas
       <span class="badge-slot" data-fragment="/ui/fragments/alert-badge"><th:block th:replace="~{fragments/layout :: badge}"></th:block></span>
     </a>
