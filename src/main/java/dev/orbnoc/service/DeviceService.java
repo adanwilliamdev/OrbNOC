@@ -63,7 +63,8 @@ public class DeviceService {
     }
 
     /** Tipos de checagem aceitos. icmp/tcp são sondas de rede; os demais, de serviço. */
-    public static final java.util.Set<String> CHECK_TYPES = java.util.Set.of("icmp", "tcp", "http", "https", "ssl", "dns");
+    public static final java.util.Set<String> CHECK_TYPES = java.util.Set.of("icmp", "tcp", "http", "https", "ssl", "dns",
+            "snmp");
 
     /**
      * Como {@link #checkTarget(Long, String)}, mas a checagem de DNS vigia um nome (não um endereço
@@ -229,7 +230,7 @@ public class DeviceService {
         if (d.getPort() != null) Validate.range(d.getPort(), "Porta", 1, 65535);
         switch (type) {
             case "tcp" -> Validate.require(d.getPort() != null, "Informe a porta para checagem TCP");
-            case "http", "https", "ssl" -> { /* porta opcional: 80 / 443 por padrão */ }
+            case "http", "https", "ssl", "snmp" -> { /* porta opcional: 80 / 443 por padrão */ }
             default -> d.setPort(null);
         }
 
@@ -245,6 +246,11 @@ public class DeviceService {
             Validate.require(keyword == null || keyword.chars().noneMatch(Character::isISOControl),
                     "Palavra-chave: sem caracteres de controle");
             d.setKeyword(keyword);
+        } else if ("snmp".equals(type)) {
+            String community = Validate.optionalText(d.getKeyword(), "Comunidade SNMP", 255);
+            d.setKeyword(community == null ? "public" : community);
+            d.setHttpPath(null);
+            d.setExpectedStatus(null);
         } else {
             d.setHttpPath(null);
             d.setExpectedStatus(null);
