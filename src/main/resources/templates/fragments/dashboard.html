@@ -143,7 +143,7 @@
                 <div><dt>Checagem</dt><dd th:text="${@fmt.checkLabel(d)}">ICMP</dd></div>
                 <div th:if="${d.lastHttpStatus() != null}"><dt>Último status HTTP</dt><dd th:text="${d.lastHttpStatus()}">200</dd></div>
                 <div th:if="${d.expectedStatus() != null}"><dt>Status esperado</dt><dd th:text="${d.expectedStatus()}">200-299</dd></div>
-                <div th:if="${d.keyword() != null}"><dt>Palavra-chave</dt><dd th:text="${d.keyword()}">ok</dd></div>
+                <div th:if="${d.keyword() != null and d.checkType() != 'snmp'}"><dt>Palavra-chave</dt><dd th:text="${d.keyword()}">ok</dd></div>
                 <div th:if="${d.certDaysLeft() != null}"><dt>Certificado vence em</dt><dd th:class="${@fmt.certClass(d.certDaysLeft(), d.certWarnDays())}" th:text="${@fmt.certDays(d.certDaysLeft())}">—</dd></div>
                 <div th:if="${d.dnsExpected() != null}"><dt>Valor DNS esperado</dt><dd th:text="${d.dnsExpected()}">—</dd></div>
                 <div th:if="${d.groupName() != null}"><dt>Grupo</dt><dd th:text="${d.groupName()}">—</dd></div>
