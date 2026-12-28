@@ -43,7 +43,7 @@
          por pacote para calibrar. -->
     <jacoco.core.line.minimum>0.63</jacoco.core.line.minimum>
     <archunit.version>1.4.0</archunit.version>
-    <pitest.version>1.17.4</pitest.version>
+    <pitest.version>1.31.1</pitest.version>
 
     <!-- Overrides de versão: o BOM do Spring Boot 4.1 (Tomcat 11, Jackson 3, Spring Framework 7,
          Spring Security 7, Testcontainers 2) já traz a maioria das correções que exigiam overrides
