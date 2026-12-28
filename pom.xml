@@ -20,7 +20,7 @@
   <properties>
     <java.version>21</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <poi.version>5.4.0</poi.version>
+    <poi.version>6.0.1</poi.version>
     <bouncycastle.version>1.86</bouncycastle.version>
     <jacoco.version>0.8.16</jacoco.version>
     <spotless.version>3.4.0</spotless.version>
