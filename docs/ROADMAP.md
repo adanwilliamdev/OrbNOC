@@ -8,12 +8,16 @@
 - Webhook de alertas (Slack, Discord, JSON genérico).
 - Incidentes: início, fim e duração de cada queda (`/incidents`).
 - Checagem SNMP v2c (só `sysUpTime`).
+- Filtro e totais por grupo (painel e wallboard).
+- Alertas por e-mail agrupados.
+- Janelas de manutenção semanais.
+- Verificação em duas etapas opcional.
 
 ## Próximos passos
 
-1. **Painel por grupo.** Filtro e totais por grupo no painel, no mapa e no wallboard; o campo `group_name` já existe.
-2. **Janelas de manutenção recorrentes.** Hoje há só um silêncio único (`maintenance_until`, até 30 dias). Agenda semanal/mensal por monitor ou grupo.
-3. **Mais canais.** E-mail (SMTP), Microsoft Teams, Pushover. O `WebhookService` é o modelo: segredo cifrado em `notification_channels`.
+1. **Grupo no mapa de rede.** Painel e wallboard já filtram por grupo; o mapa ainda não.
+2. **Manutenção mensal.** Hoje a recorrência é semanal.
+3. **Mais canais.** Microsoft Teams, Pushover.
 4. **Escolha de canal por monitor/gravidade.** Hoje todo alerta vai para todos os canais ativos do usuário.
 5. **Página de status pública** (somente leitura, por grupo), com histórico de incidentes.
 6. **Notas em incidentes.** Registrar causa e ações tomadas.
@@ -27,4 +31,4 @@
 - A checagem DNS usa o resolvedor do servidor onde o OrbNOC roda; não há como escolher outro servidor de nomes.
 - O envio de webhook valida o destino e depois deixa o cliente HTTP do JDK resolver o nome de novo; uma janela curta de DNS rebinding continua possível. Em ambientes sensíveis, use `ALLOW_PRIVATE_NETWORKS=false` e `USER_ALLOWED_CIDRS`.
 - HTTP/HTTPS é HTTP/1.1 sem compressão, redirecionamentos, autenticação ou corpo de requisição (somente `GET`).
-- Não há verificação em duas etapas: o acesso depende só de usuário e senha.
+- Se o dispositivo cai durante uma manutenção e continua fora depois dela, não há novo aviso.
