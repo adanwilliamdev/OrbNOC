@@ -39,6 +39,10 @@
           <span>Senha</span>
           <input class="input" type="password" name="password" autocomplete="current-password" required maxlength="256">
         </label>
+        <label class="field" id="login-code" hidden>
+          <span>Código de verificação (aplicativo ou recuperação)</span>
+          <input class="input" name="code" autocomplete="one-time-code" maxlength="20">
+        </label>
         <p id="login-error" class="form-error" role="alert" hidden></p>
         <button class="btn btn-primary btn-block" type="submit">Entrar</button>
       </form>
