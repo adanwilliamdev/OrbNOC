@@ -312,14 +312,14 @@
     const params = new URLSearchParams(location.search);
     const form = filtersForm();
     if (form) {
-      ['sort', 'dir', 'status', 'q', 'min', 'max'].forEach((name) => {
+      ['grupo', 'sort', 'dir', 'status', 'q', 'min', 'max'].forEach((name) => {
         const field = form.elements[name];
         if (!field) return;
         field.value = params.get(name) || (name === 'status' ? 'all' : name === 'sort' ? 'name' : name === 'dir' ? 'asc' : '');
       });
       const status = params.get('status') || 'all';
       $$('.segmented a', form).forEach((a) => a.classList.toggle('on', (new URL(a.href).searchParams.get('status') || 'all') === status));
-      const active = ['q', 'min', 'max'].some((k) => params.get(k)) || status !== 'all';
+      const active = ['grupo', 'q', 'min', 'max'].some((k) => params.get(k)) || status !== 'all';
       const clear = $('[data-clear]', form);
       if (clear) clear.classList.toggle('is-off', !active);
       const adv = $('details.advanced', form);
@@ -668,6 +668,36 @@
       } catch (e) { showError('webhook-error', errorText(e)); }
       return dialog;
     },
+    async email() {
+      openDialog('email-dialog');
+      const form = $('#email-form');
+      showError('email-error', '');
+      try {
+        const cfg = await api('/api/alerts/email');
+        form.elements.recipient.value = cfg.recipient || '';
+        form.elements.enabled.checked = !!cfg.enabled;
+        const status = $('#email-status');
+        status.hidden = false;
+        if (!cfg.available) status.textContent = 'O administrador ainda não configurou o servidor de e-mail (SMTP).';
+        else status.textContent = cfg.enabled ? 'Notificações ativas.' : 'Notificações desativadas.';
+      } catch (e) { showError('email-error', errorText(e)); }
+    },
+    async 'email-remove'() {
+      if (!(await confirmDialog({ title: 'Remover e-mail', message: 'Os alertas deixam de ser enviados por e-mail.', confirm: 'Remover', danger: true }))) return;
+      try {
+        await api('/api/alerts/email', { method: 'DELETE' });
+        toast('E-mail removido', 'ok');
+        closeDialog($('#email-form'));
+      } catch (e) { showError('email-error', errorText(e)); }
+    },
+    async 'maintenance-delete'(el) {
+      if (!(await confirmDialog({ title: 'Remover janela', message: 'Os alertas voltam a ser enviados nesse horário.', confirm: 'Remover', danger: true }))) return;
+      try { await api('/api/maintenance/' + el.dataset.id, { method: 'DELETE' }); location.reload(); } catch (e) { toast(errorText(e), 'bad'); }
+    },
+    async 'user-2fa-reset'(el) {
+      if (!(await confirmDialog({ title: 'Redefinir verificação em duas etapas', message: '“' + el.dataset.name + '” voltará a entrar só com a senha e as sessões abertas serão encerradas.', confirm: 'Redefinir', danger: true }))) return;
+      try { await api('/api/users/' + el.dataset.id + '/2fa/reset', { method: 'POST' }); location.reload(); } catch (e) { toast(errorText(e), 'bad'); }
+    },
     async 'webhook-remove'() {
       if (!(await confirmDialog({ title: 'Remover webhook', message: 'Os alertas deixam de ser enviados por webhook e a URL salva é apagada.', confirm: 'Remover', danger: true }))) return;
       try {
@@ -731,10 +761,17 @@
     const link = event.target.closest && event.target.closest('a[href]');
     if (link && softPage() && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
         && !link.target && link.origin === location.origin && link.pathname === location.pathname
-        && link.closest('.segmented, thead, .filters, .actions')) {
+        && link.closest('.segmented, thead, .filters, .actions, .groups')
+        && !link.classList.contains('groups-wall')) {
       event.preventDefault();
       const url = new URL(link.href);
-      if (link.closest('.filters .segmented')) {
+      if (link.closest('.groups')) {
+        // o grupo vem do link; busca, status e ordenação continuam os da URL atual
+        const params = new URLSearchParams(location.search);
+        const grupo = url.searchParams.get('grupo');
+        if (grupo) params.set('grupo', grupo); else params.delete('grupo');
+        url.search = params.toString();
+      } else if (link.closest('.filters .segmented')) {
         // os links de status foram montados quando a página abriu; o status vem deles, o resto vem da URL atual
         const params = new URLSearchParams(location.search);
         const status = url.searchParams.get('status');
@@ -792,7 +829,13 @@
       showError('login-error', '');
       const v = formValues(form);
       try {
-        await api('/api/auth/login', { method: 'POST', body: { username: v.username, password: v.password } });
+        const r = await api('/api/auth/login', { method: 'POST', body: { username: v.username, password: v.password, code: v.code || null } });
+        if (r && r.totp_required) {
+          $('#login-code').hidden = false;
+          form.elements.code.required = true;
+          form.elements.code.focus();
+          return;
+        }
         location.href = '/';
       } catch (e) { showError('login-error', errorText(e)); }
     } else if (form.id === 'register-form') {
@@ -861,6 +904,67 @@
         else toast('Configuração salva', 'ok');
         if (r.test_sent !== false) closeDialog(form);
       } catch (e) { showError('webhook-error', errorText(e)); }
+    } else if (form.id === 'email-form') {
+      event.preventDefault();
+      showError('email-error', '');
+      const els = form.elements;
+      try {
+        const r = await api('/api/alerts/email', {
+          method: 'PUT',
+          body: { enabled: els.enabled.checked, recipient: els.recipient.value.trim() || null },
+        });
+        if (r.test_sent === true) toast('E-mail configurado: mensagem de teste enviada', 'ok');
+        else if (r.test_sent === false) showError('email-error', 'Salvo, mas o teste falhou: ' + (r.test_error || 'erro desconhecido'));
+        else toast('Configuração salva', 'ok');
+        if (r.test_sent !== false) closeDialog(form);
+      } catch (e) { showError('email-error', errorText(e)); }
+    } else if (form.id === 'maintenance-form') {
+      event.preventDefault();
+      showError('maintenance-error', '');
+      const els = form.elements;
+      const [kind, ...rest] = els.target.value.split(':');
+      const target = rest.join(':');
+      const body = {
+        device_id: kind === 'd' ? Number(target) : null,
+        group_name: kind === 'g' ? target : null,
+        days: $$('input[name="day"]:checked', form).map((c) => Number(c.value)),
+        start: els.start.value,
+        duration_minutes: intOrNull(els.duration_minutes.value),
+        timezone: els.timezone.value.trim(),
+      };
+      try {
+        await api('/api/maintenance', { method: 'POST', body });
+        location.reload();
+      } catch (e) { showError('maintenance-error', errorText(e)); }
+    } else if (form.id === 'totp-setup-form') {
+      event.preventDefault();
+      showError('totp-setup-error', '');
+      try {
+        const r = await api('/api/auth/2fa/setup', { method: 'POST', body: { password: form.elements.password.value } });
+        const svg = $('#totp-qr');
+        svg.setAttribute('viewBox', '0 0 ' + r.qr_size + ' ' + r.qr_size);
+        $('path', svg).setAttribute('d', r.qr_path);
+        $('#totp-secret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+        form.reset();
+        form.hidden = true;
+        $('#totp-enable-form').hidden = false;
+      } catch (e) { showError('totp-setup-error', errorText(e)); }
+    } else if (form.id === 'totp-enable-form') {
+      event.preventDefault();
+      showError('totp-enable-error', '');
+      try {
+        const r = await api('/api/auth/2fa/enable', { method: 'POST', body: { code: form.elements.code.value.replace(/\s/g, '') } });
+        $('#totp-codes-list').textContent = r.recovery_codes.join('\n');
+        form.hidden = true;
+        $('#totp-codes').hidden = false;
+      } catch (e) { showError('totp-enable-error', errorText(e)); }
+    } else if (form.id === 'totp-disable-form') {
+      event.preventDefault();
+      showError('totp-disable-error', '');
+      try {
+        await api('/api/auth/2fa/disable', { method: 'POST', body: { password: form.elements.password.value, code: form.elements.code.value.trim() } });
+        location.reload();
+      } catch (e) { showError('totp-disable-error', errorText(e)); }
     } else if (form.id === 'user-form') {
       event.preventDefault();
       showError('user-error', '');
@@ -999,6 +1103,8 @@
 
   document.addEventListener('DOMContentLoaded', async () => {
     enhancePage();
+    const zone = $('#maintenance-form input[name="timezone"]');
+    if (zone && !zone.value) zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
     formatAllLocal();
     renderSoundState();
     setDiagTool(($('#diag-form') && $('#diag-form').elements.tool.value) || 'full');
