@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Segurança')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appbar}"></header>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Segurança da conta</h1>
+      <p class="page-sub">Verificação em duas etapas com Google Authenticator ou aplicativo compatível.</p>
+    </div>
+  </div>
+
+  <section class="card security-card" th:if="${!twoFactor.enabled()}">
+    <h2>Desativada</h2>
+    <form id="totp-setup-form" class="stack">
+      <p class="muted">Confirme sua senha para gerar o QR code.</p>
+      <label class="field"><span>Senha atual</span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
+      <p class="form-error" id="totp-setup-error" role="alert" hidden></p>
+      <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Continuar</button></div>
+    </form>
+    <form id="totp-enable-form" class="stack" hidden>
+      <p class="muted">Leia o código no aplicativo, ou digite a chave manualmente, e informe os 6 dígitos gerados.</p>
+      <svg id="totp-qr" class="qr" role="img" aria-label="QR code de cadastro"><rect width="100%" height="100%" fill="#fff"></rect><path fill="#000"></path></svg>
+      <p class="mono" id="totp-secret"></p>
+      <label class="field"><span>Código</span><input class="input" name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+      <p class="form-error" id="totp-enable-error" role="alert" hidden></p>
+      <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Ativar</button></div>
+    </form>
+    <div id="totp-codes" class="stack" hidden>
+      <p><b>Guarde os códigos de recuperação agora.</b> Cada um vale uma vez, se você perder o celular. Eles não serão mostrados de novo.</p>
+      <pre class="mono" id="totp-codes-list"></pre>
+      <div class="form-actions"><a class="btn btn-primary btn-sm" href="/security">Já guardei</a></div>
+    </div>
+  </section>
+
+  <section class="card security-card" th:if="${twoFactor.enabled()}">
+    <h2>Ativada</h2>
+    <p class="muted" th:text="${'Códigos de recuperação restantes: ' + twoFactor.recoveryCodesLeft()}">10</p>
+    <form id="totp-disable-form" class="stack">
+      <label class="field"><span>Senha atual</span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
+      <label class="field"><span>Código do aplicativo ou de recuperação</span><input class="input" name="code" required autocomplete="one-time-code" maxlength="20"></label>
+      <p class="form-error" id="totp-disable-error" role="alert" hidden></p>
+      <div class="form-actions"><button type="submit" class="btn btn-danger btn-sm">Desativar</button></div>
+    </form>
+  </section>
+</main>
+<div th:replace="~{fragments/layout :: toasts}"></div>
+</body>
+</html>
