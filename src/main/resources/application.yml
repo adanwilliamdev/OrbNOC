@@ -122,3 +122,12 @@ orbnoc:
   # réplica valem na hora; as feitas em outra réplica levam até este tempo para chegar aqui.
   # 0 desliga o cache.
   auth-cache-seconds: ${AUTH_CACHE_SECONDS:5}
+  # E-mail de alertas (opcional). Sem SMTP_HOST o canal fica indisponível. TLS é obrigatório.
+  smtp:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:0}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    from: ${SMTP_FROM:}
+    security: ${SMTP_SECURITY:starttls}
+    digest-seconds: ${SMTP_DIGEST_SECONDS:300}
