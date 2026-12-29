@@ -112,9 +112,23 @@ public final class Dto {
     /** Estado do webhook; a URL nunca é devolvida (pode conter o segredo do canal). */
     public record WebhookOut(boolean enabled, String flavor, boolean urlSet, Boolean testSent, String testError) {}
 
+    /** {@code available}: o administrador configurou o SMTP. */
+    public record EmailOut(boolean available, boolean enabled, String recipient, Boolean testSent, String testError) {}
+
+    public record MaintenanceOut(
+            long id, Long deviceId, String groupName, List<Integer> days, String start, int durationMinutes,
+            String timezone) {}
+
+    public record TwoFactorStatus(boolean enabled, int recoveryCodesLeft) {}
+
+    /** {@code qrPath}: desenho SVG do QR code num quadro de {@code qrSize} unidades. */
+    public record TwoFactorSetup(String secret, String uri, int qrSize, String qrPath) {}
+
     // ---- entrada -----------------------------------------------------------------------------
 
-    public record LoginIn(String username, String password) {}
+    public record LoginIn(String username, String password, String code) {}
+
+    public record TwoFactorIn(String password, String code) {}
 
     public record PasswordChangeIn(String currentPassword, String newPassword) {}
 
@@ -161,6 +175,12 @@ public final class Dto {
 
     /** {@code flavor}: slack | discord | generic. */
     public record WebhookIn(Boolean enabled, String url, String flavor) {}
+
+    /** {@code days}: 1 = segunda ... 7 = domingo; {@code start}: HH:mm no fuso informado. */
+    public record MaintenanceIn(
+            Long deviceId, String groupName, List<Integer> days, String start, Integer durationMinutes, String timezone) {}
+
+    public record EmailIn(Boolean enabled, String recipient) {}
 
     public record SlaConfigIn(Long deviceId, Integer thresholdMs) {}
 
