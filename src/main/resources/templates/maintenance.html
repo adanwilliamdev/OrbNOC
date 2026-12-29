@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Manutenção')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appbar}"></header>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Manutenção</h1>
+      <p class="page-sub">Janelas semanais em que os alertas ficam em silêncio. As checagens continuam.</p>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>Nova janela</h2>
+    <form id="maintenance-form" class="stack">
+      <div class="form-grid">
+        <label class="field"><span>Alvo</span>
+          <select class="input" name="target" required>
+            <optgroup label="Grupos" th:if="${!groupNames.isEmpty()}">
+              <option th:each="g : ${groupNames}" th:value="${'g:' + g}" th:text="${g}">grupo</option>
+            </optgroup>
+            <optgroup label="Dispositivos">
+              <option th:each="d : ${deviceList}" th:value="${'d:' + d.id()}" th:text="${d.name()}">dispositivo</option>
+            </optgroup>
+          </select>
+        </label>
+        <label class="field"><span>Início</span><input class="input" type="time" name="start" required value="02:00"></label>
+        <label class="field"><span>Duração (min)</span><input class="input" type="number" name="duration_minutes" min="1" max="1440" required value="60"></label>
+        <label class="field"><span>Fuso horário</span><input class="input" name="timezone" required maxlength="64" placeholder="America/Sao_Paulo"></label>
+      </div>
+      <fieldset class="days">
+        <legend>Dias em que começa</legend>
+        <label class="check" th:each="day, i : ${dayNames}"><input type="checkbox" name="day" th:value="${i.count}"> <span th:text="${day}">Seg</span></label>
+      </fieldset>
+      <p id="maintenance-error" class="form-error" role="alert" hidden></p>
+      <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Adicionar</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Janelas cadastradas</h2>
+    <div class="table-wrap" th:if="${!windows.isEmpty()}">
+      <table class="table">
+        <thead><tr><th>Alvo</th><th>Dias</th><th>Início</th><th>Duração</th><th>Fuso</th><th class="actions-col">Ações</th></tr></thead>
+        <tbody>
+          <tr th:each="w : ${windows}">
+            <td th:text="${w.target()}">alvo</td>
+            <td th:text="${w.days()}">Seg</td>
+            <td th:text="${w.start()}">02:00</td>
+            <td th:text="${w.minutes() + ' min'}">60 min</td>
+            <td th:text="${w.timezone()}">America/Sao_Paulo</td>
+            <td class="actions-col"><button type="button" class="btn btn-danger btn-xs" data-action="maintenance-delete" th:attr="data-id=${w.id()}">Remover</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted empty" th:if="${windows.isEmpty()}">Nenhuma janela cadastrada.</p>
+  </section>
+</main>
+<div th:replace="~{fragments/layout :: toasts}"></div>
+</body>
+</html>
