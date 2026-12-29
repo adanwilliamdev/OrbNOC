@@ -4,6 +4,7 @@ import dev.orbnoc.domain.Device;
 import dev.orbnoc.domain.User;
 import dev.orbnoc.service.AuthService;
 import dev.orbnoc.service.DeviceService;
+import dev.orbnoc.service.EmailService;
 import dev.orbnoc.service.EventService;
 import dev.orbnoc.service.RealtimeHub;
 import dev.orbnoc.service.TelegramService;
@@ -29,6 +30,7 @@ public class AlertController {
     private final EventService events;
     private final TelegramService telegram;
     private final WebhookService webhook;
+    private final EmailService email;
     private final DeviceService devices;
     private final RealtimeHub hub;
 
@@ -37,12 +39,14 @@ public class AlertController {
             EventService events,
             TelegramService telegram,
             WebhookService webhook,
+            EmailService email,
             DeviceService devices,
             RealtimeHub hub) {
         this.auth = auth;
         this.events = events;
         this.telegram = telegram;
         this.webhook = webhook;
+        this.email = email;
         this.devices = devices;
         this.hub = hub;
     }
@@ -120,6 +124,24 @@ public class AlertController {
     @DeleteMapping("/webhook")
     Map<String, Object> deleteWebhook(HttpServletRequest request) {
         webhook.delete(auth.requireUser(request).getId());
+        return Map.of("success", true);
+    }
+
+    // ---- E-mail ------------------------------------------------------------------------------------
+
+    @GetMapping("/email")
+    Dto.EmailOut getEmail(HttpServletRequest request) {
+        return email.get(auth.requireUser(request).getId());
+    }
+
+    @PutMapping("/email")
+    Dto.EmailOut saveEmail(@RequestBody Dto.EmailIn body, HttpServletRequest request) {
+        return email.save(auth.requireUser(request).getId(), body);
+    }
+
+    @DeleteMapping("/email")
+    Map<String, Object> deleteEmail(HttpServletRequest request) {
+        email.delete(auth.requireUser(request).getId());
         return Map.of("success", true);
     }
 }
