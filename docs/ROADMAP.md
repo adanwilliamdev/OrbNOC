@@ -6,6 +6,8 @@
 - Tipos de checagem HTTP, HTTPS (status e palavra-chave), certificado SSL e DNS.
 - Grupos de monitores.
 - Webhook de alertas (Slack, Discord, JSON genérico).
+- Incidentes: início, fim e duração de cada queda (`/incidents`).
+- Checagem SNMP v2c (só `sysUpTime`).
 
 ## Próximos passos
 
@@ -14,9 +16,9 @@
 3. **Mais canais.** E-mail (SMTP), Microsoft Teams, Pushover. O `WebhookService` é o modelo: segredo cifrado em `notification_channels`.
 4. **Escolha de canal por monitor/gravidade.** Hoje todo alerta vai para todos os canais ativos do usuário.
 5. **Página de status pública** (somente leitura, por grupo), com histórico de incidentes.
-6. **Incidentes.** Agrupar eventos de queda/recuperação em um incidente com início, fim, duração e nota.
+6. **Notas em incidentes.** Registrar causa e ações tomadas.
 7. **Tokens de API.** Chaves de uso pessoal com escopo, para automação sem cookie de sessão.
-8. **Checagens adicionais.** SNMP (interface, CPU, memória), TCP com envio/espera de texto (banner), UDP, consulta a banco, heartbeat passivo ("push" de cron jobs).
+8. **Checagens adicionais.** SNMP com interfaces, CPU e memória (e SNMPv3), TCP com envio/espera de texto (banner), UDP, consulta a banco, heartbeat passivo ("push" de cron jobs).
 9. **Verificação a partir de vários locais.** Agentes remotos para distinguir "o site caiu" de "a minha rede caiu".
 10. **Relatórios.** SLA por grupo, relatório mensal agendado por e-mail.
 

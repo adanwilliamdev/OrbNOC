@@ -41,7 +41,7 @@ groups:
           summary: "Mais de 90% do pool de conexões do banco em uso há 5 minutos (considere aumentar DB_POOL_SIZE)"
 
       - alert: OrbNocRodadaDoMonitorLenta
-        # a rodada deveria caber no intervalo do tick (WORKER_TICK_SECONDS); acima disso o monitor atrasa
+        # inclui a espera por vaga; valores altos indicam muitos hosts lentos para a concorrência atual
         expr: orbnoc_monitor_round_duration_seconds_max{job="orbnoc"} > 10
         for: 5m
         labels: { severity: warning }
@@ -52,7 +52,7 @@ groups:
         expr: increase(orbnoc_monitor_ticks_skipped_total{job="orbnoc"}[10m]) > 5
         labels: { severity: warning }
         annotations:
-          summary: "O monitor pulou mais de 5 ticks nos últimos 10 minutos (rodadas anteriores ainda em andamento)"
+          summary: "Sondas esperando vaga em mais de 5 ticks nos últimos 10 minutos: aumente MONITOR_CONCURRENCY"
 
       - alert: OrbNocFalhasDeNotificacao
         expr: increase(orbnoc_notifications_total{job="orbnoc",outcome="failed"}[15m]) > 3

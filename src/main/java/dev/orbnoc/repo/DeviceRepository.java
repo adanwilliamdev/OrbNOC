@@ -289,6 +289,19 @@ public class DeviceRepository {
                 d.getCertWarnDays(), d.getGroupName(), d.getSlaThresholdMs(), d.getId());
     }
 
+    /** id → comunidade gravada, de todos os monitores SNMP. */
+    public java.util.Map<Long, String> findSnmpCommunities() {
+        java.util.Map<Long, String> out = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT id, keyword FROM devices WHERE check_type = 'snmp' AND keyword IS NOT NULL",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> out.put(rs.getLong(1), rs.getString(2)));
+        return out;
+    }
+
+    public int replaceCommunity(Long id, String expected, String sealed) {
+        return jdbc.update("UPDATE devices SET keyword = ? WHERE id = ? AND check_type = 'snmp' AND keyword = ?",
+                sealed, id, expected);
+    }
+
     public Device saveAndFlush(Device d) {
         return save(d);
     }

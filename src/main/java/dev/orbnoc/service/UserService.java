@@ -90,8 +90,10 @@ public class UserService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciais inválidas");
         }
         limiter.clear(pairKey);
-        user.setLastLogin(Instant.now());
-        users.save(user);
+        // Grava só a data: regravar a linha inteira desfaria mudanças feitas enquanto o Argon2 rodava.
+        Instant now = Instant.now();
+        users.updateLastLogin(user.getId(), now);
+        user.setLastLogin(now);
         log(user.getId(), "login", ip);
         return user;
     }
@@ -120,8 +122,10 @@ public class UserService {
         Validate.password(newPassword);
         Validate.require(!newPassword.equals(currentPassword), "A nova senha deve ser diferente da atual");
         limiter.clear(key);
-        user.setPasswordHash(hash(newPassword));
-        users.save(user);
+        // Só troca se o hash ainda é o que foi conferido (um reset do admin no meio tem precedência).
+        if (!users.updatePasswordHash(user.getId(), user.getPasswordHash(), hash(newPassword))) {
+            throw ApiException.conflict("A conta mudou durante a operação; entre de novo e repita");
+        }
         users.bumpTokenVersion(user.getId());
         evictAfterCommit(user.getId());
         audit(user.getId(), "password_change", null, ip);

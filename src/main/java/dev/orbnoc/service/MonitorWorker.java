@@ -1,6 +1,7 @@
 package dev.orbnoc.service;
 
 import dev.orbnoc.config.OrbNocProperties;
+import dev.orbnoc.core.ProbePipeline;
 import dev.orbnoc.core.ProbeResult;
 import dev.orbnoc.core.Prober;
 import dev.orbnoc.core.RateLimiter;
@@ -20,18 +21,15 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -46,9 +44,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * entram numa fila no banco, junto com a transação da rodada, e o {@link NotificationDispatcher} as
  * entrega. Também consolida métricas por hora e aplica a retenção (em lotes).
  *
- * <p>A rodada roda em outra thread: se ela demorar mais que o tick (muitos hosts offline), o tick
- * seguinte é pulado (e contado em {@code orbnoc_monitor_ticks_skipped}), mas o heartbeat continua
- * andando. Com várias réplicas, só a líder ({@link LeaderLock}) executa o monitor.
+ * <p>As sondas rodam fora da thread do tick e são gravadas em lotes à medida que terminam
+ * ({@link ProbePipeline}); um host lento não atrasa os outros nem impede a próxima rodada. Com a
+ * concorrência esgotada, o tick é contado em {@code orbnoc_monitor_ticks_skipped}. Com várias
+ * réplicas, só a líder ({@link LeaderLock}) executa o monitor.
  */
 @Component
 public class MonitorWorker {
@@ -74,19 +73,15 @@ public class MonitorWorker {
     private final RateLimiter rateLimiter;
     private final TransactionTemplate tx;
     private final Timer roundTimer;
-    private final Counter skippedTicks;
+    private final Counter saturatedTicks;
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "orbnoc-monitor");
         t.setDaemon(true);
         return t;
     });
-    private final ExecutorService roundExecutor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "orbnoc-monitor-round");
-        t.setDaemon(true);
-        return t;
-    });
-    private final AtomicBoolean roundRunning = new AtomicBoolean(false);
+    private final ExecutorService roundExecutor = Executors.newVirtualThreadPerTaskExecutor();
+    private final ProbePipeline<DueTarget> pipeline;
     private volatile Instant lastBeat;
     private volatile Round lastRound = new Round(0, 0);
     private volatile Instant lastRollup = Instant.EPOCH;
@@ -131,9 +126,11 @@ public class MonitorWorker {
                 .description("Duração de cada rodada de checagens")
                 .publishPercentileHistogram()
                 .register(meters);
-        this.skippedTicks = Counter.builder("orbnoc.monitor.ticks.skipped")
-                .description("Ticks pulados porque a rodada anterior ainda estava em andamento")
+        // Nome mantido para não quebrar painéis e alertas existentes.
+        this.saturatedTicks = Counter.builder("orbnoc.monitor.ticks.skipped")
+                .description("Ticks em que havia sondas esperando vaga (concorrência esgotada)")
                 .register(meters);
+        this.pipeline = new ProbePipeline<>(props.monitorConcurrency(), 200, 500, DueTarget::id);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -174,7 +171,7 @@ public class MonitorWorker {
         try {
             Instant now = Instant.now();
             if (leader.isLeader()) {
-                startRoundIfIdle();
+                startRound();
                 dispatcher.dispatchAsync(); // também recolhe o que sobrou de antes de um restart
                 if (Duration.between(lastRollup, now).getSeconds() >= 60) {
                     sla.rollupRecent(now);
@@ -195,65 +192,52 @@ public class MonitorWorker {
         }
     }
 
-    private void startRoundIfIdle() {
-        if (!roundRunning.compareAndSet(false, true)) {
-            skippedTicks.increment();
-            return;
-        }
-        try {
-            roundExecutor.execute(() -> {
-                try {
-                    lastRound = runRound(Instant.now());
-                    dispatcher.dispatchAsync(); // sem esperar o próximo tick
-                } catch (Exception e) {
-                    log.error("Falha na rodada do monitor", e);
-                } finally {
-                    roundRunning.set(false);
-                }
-            });
-        } catch (RuntimeException e) { // executor encerrado
-            roundRunning.set(false);
-        }
+    /** Dispara os vencidos sem esperar as rodadas anteriores: só ficam de fora os ainda em andamento. */
+    private void startRound() {
+        if (pipeline.saturated()) saturatedTicks.increment();
+        List<DueTarget> claimed = pipeline.claim(() -> devices.findDue(Instant.now(), props.workerTickSeconds()));
+        if (claimed.isEmpty()) return;
+        roundExecutor.execute(() -> {
+            try {
+                lastRound = process(claimed, Instant::now);
+            } catch (Exception e) {
+                log.error("Falha na rodada do monitor", e);
+            }
+        });
     }
 
+    /** Uma rodada completa e síncrona, com o relógio fixado (testes). */
     Round runRound(Instant now) {
+        List<DueTarget> claimed = pipeline.claim(() -> devices.findDue(now, props.workerTickSeconds()));
+        return claimed.isEmpty() ? new Round(0, 0) : process(claimed, () -> now);
+    }
+
+    private Round process(List<DueTarget> claimed, Supplier<Instant> clock) {
         long started = System.nanoTime();
-        List<DueTarget> due = devices.findDue(now, props.workerTickSeconds());
-        if (due.isEmpty()) return new Round(0, 0);
-
-        Semaphore limit = new Semaphore(props.monitorConcurrency());
-        Map<Long, ProbeResult> results = new ConcurrentHashMap<>();
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (DueTarget target : due) {
-                executor.submit(() -> {
-                    limit.acquireUninterruptibly();
-                    try {
-                        results.put(target.id(), probe(target));
-                    } finally {
-                        limit.release();
-                    }
-                });
-            }
-        }
-
-        List<Event> created = new ArrayList<>();
-        Map<Long, Device> touched = new HashMap<>();
-        tx.executeWithoutResult(status -> {
-            List<Long> ids = due.stream().map(DueTarget::id).toList();
-            List<Device> loaded = devices.lockByIdInOrderByIdAsc(ids);
-            created.addAll(checks.applyAll(loaded, results, now));
-            for (Device device : loaded) touched.put(device.getId(), device);
-        });
-
-        Set<Long> users = new LinkedHashSet<>();
-        for (Device d : touched.values()) users.add(d.getUserId());
-        for (Long userId : users) hub.publishDevices(userId);
-        for (Event event : created) hub.publishEvent(event);
+        pipeline.process(claimed, this::probe, (batch, results) -> save(batch, results, clock.get()));
         long elapsed = System.nanoTime() - started;
         roundTimer.record(elapsed, TimeUnit.NANOSECONDS);
         long millis = elapsed / 1_000_000;
-        log.debug("Rodada: {} dispositivos em {} ms, {} evento(s)", due.size(), millis, created.size());
-        return new Round(due.size(), millis);
+        log.debug("Rodada: {} dispositivos em {} ms", claimed.size(), millis);
+        return new Round(claimed.size(), millis);
+    }
+
+    /** Grava um lote de resultados, publica as mudanças e acorda o envio de notificações. */
+    private void save(List<DueTarget> batch, Map<Long, ProbeResult> results, Instant now) {
+        List<Event> created = new ArrayList<>();
+        List<Device> touched = new ArrayList<>();
+        tx.executeWithoutResult(status -> {
+            List<Long> ids = batch.stream().map(DueTarget::id).toList();
+            List<Device> loaded = devices.lockByIdInOrderByIdAsc(ids);
+            created.addAll(checks.applyAll(loaded, results, now));
+            touched.addAll(loaded);
+        });
+
+        Set<Long> users = new LinkedHashSet<>();
+        for (Device d : touched) users.add(d.getUserId());
+        for (Long userId : users) hub.publishDevices(userId);
+        for (Event event : created) hub.publishEvent(event);
+        dispatcher.dispatchAsync(); // sem esperar o próximo tick
     }
 
     private ProbeResult probe(DueTarget target) {

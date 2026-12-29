@@ -81,7 +81,9 @@ public final class Dto {
                     d.getStatus(), d.getLatency(), d.getAvgLatency(), d.getMinLatency(), d.getMaxLatency(),
                     d.getJitter(), d.getPacketLoss(), d.getLastError(), d.getLastCheck(), d.getLastStatusChange(),
                     d.getCreatedAt(), d.getParentId(), d.getMaintenanceUntil(), d.getHttpPath(),
-                    d.getExpectedStatus(), d.getKeyword(), d.getDnsRecordType(), d.getDnsExpected(),
+                    d.getExpectedStatus(),
+                    "snmp".equals(d.getCheckType()) ? null : d.getKeyword(), // comunidade SNMP é segredo
+                    d.getDnsRecordType(), d.getDnsExpected(),
                     d.getCertWarnDays(), d.getCertDaysLeft(), d.getLastHttpStatus(), d.getGroupName());
         }
     }

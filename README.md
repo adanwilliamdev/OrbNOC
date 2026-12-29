@@ -39,9 +39,10 @@ Com atualização em tempo real, alertas automatizados e relatórios de SLA, a a
 
 ## ✨ Recursos
 
-- **Monitoramento contínuo:** seis tipos de checagem (ICMP, TCP, HTTP, HTTPS, certificado SSL e DNS), com intervalos configuráveis e limite de falhas por monitor. Um alvo só é marcado como offline após um número configurado de falhas consecutivas, reduzindo falsos alarmes. Veja [Tipos de checagem](#-tipos-de-checagem).
+- **Monitoramento contínuo:** sete tipos de checagem (ICMP, TCP, HTTP, HTTPS, certificado SSL, DNS e SNMP), com intervalos configuráveis e limite de falhas por monitor. Um alvo só é marcado como offline após um número configurado de falhas consecutivas, reduzindo falsos alarmes. Veja [Tipos de checagem](#-tipos-de-checagem).
 - **Atualização em tempo real:** painel, mapa e wallboard atualizados via WebSocket, sem recarregar a página.
-- **Alertas inteligentes:** notificações de queda, recuperação, latência acima do limite de SLA e certificado perto de vencer, com confirmação de leitura e envio opcional por Telegram e por webhook (Slack, Discord ou JSON genérico). Tokens e URLs de webhook são armazenados de forma criptografada.
+- **Alertas inteligentes:** notificações de queda, recuperação, latência acima do limite de SLA e certificado perto de vencer, com confirmação de leitura e envio opcional por Telegram e por webhook (Slack, Discord ou JSON genérico). Tokens, URLs de webhook e comunidades SNMP são armazenados de forma criptografada.
+- **Incidentes:** cada queda vira um incidente com início, fim e duração, na página `/incidents`.
 - **Grupos:** cada monitor pode pertencer a um grupo (ex.: "Produção", "Filial SP"), exibido no painel e incluído na busca.
 - **Mapa de rede:** visualizações hierárquica, radial e em grade, com zoom e movimentação.
 - **Relatórios de SLA:** análises de 24 horas, 7 dias e 30 dias, com exportação para CSV e Excel e versão para impressão.
@@ -244,6 +245,10 @@ Ao comparar versões, rode as duas no mesmo equipamento e com o mesmo `JAVA_OPTS
 
 A migração `V7` roda automaticamente na inicialização e **apaga** os segredos TOTP e os códigos de recuperação. Faça um backup do banco antes e não mantenha réplicas da versão antiga rodando durante a atualização. Depois dela, o login pede apenas usuário e senha.
 
+### ⬆️ Atualizando: comunidades SNMP cifradas
+
+A migração `V10` e a primeira inicialização cifram as comunidades SNMP já gravadas (com `ENCRYPTION_KEY`). Faça backup antes e não mantenha réplicas da versão antiga rodando durante a atualização: elas enviariam o texto cifrado como comunidade. Voltar à versão anterior exige restaurar o backup ou regravar as comunidades.
+
 ### Recuperação de acesso administrativo
 
 1. Defina `ADMIN_PASSWORD` com a nova senha.
@@ -275,6 +280,7 @@ Para reportar uma vulnerabilidade, veja a [Política de Segurança](SECURITY.md)
 | `http` / `https` | Resposta HTTP: status e, opcionalmente, texto no corpo | `port`, `http_path` (padrão `/`), `expected_status` (padrão `200-399`; aceita `200`, `200-299`, `200-299,301`), `keyword` |
 | `ssl` | Handshake TLS e validade do certificado | `port` (padrão 443), `cert_warn_days` (padrão 14) |
 | `dns` | Resolução de um nome | `dns_record_type` (A, AAAA, CNAME, MX, TXT, NS), `dns_expected` |
+| `snmp` | Resposta SNMP v2c a um GET de `sysUpTime` (não coleta interfaces, CPU ou memória) | `port` (padrão 161), `keyword` = comunidade (padrão `public`; cifrada no banco e nunca devolvida pela API) |
 
 Todos aceitam também `group_name`. O campo `ip` guarda o host (ou o domínio, no tipo `dns`).
 
@@ -413,7 +419,7 @@ O Actuator roda numa porta de gestão separada (`MANAGEMENT_PORT`, padrão `9091
 | `orbnoc_probe_results_total{method,outcome}` | sondas por método e resultado (ok/fail) |
 | `orbnoc_events_total{kind,severity}` | eventos gerados (quedas, recuperações, SLA...) |
 
-Para subir um Prometheus com regras de alerta de exemplo: `docker compose --profile monitoring up -d` (UI em `http://127.0.0.1:9090`; arquivos em `ops/`).
+Para subir o Prometheus e o Alertmanager: `docker compose --profile monitoring up -d` (UI em `http://127.0.0.1:9090`; arquivos em `ops/`). Antes, defina no `.env` ao menos um destino: `ALERT_TELEGRAM_BOT_TOKEN` e `ALERT_TELEGRAM_CHAT_ID`, `ALERT_SLACK_WEBHOOK_URL`, `ALERT_DISCORD_WEBHOOK_URL` ou `ALERT_WEBHOOK_URL`; sem isso o Alertmanager não sobe. Como ele roda no mesmo servidor, a queda da máquina inteira só é percebida por um verificador externo apontado para `/health`.
 
 ### 🚀 Produção com Docker Compose
 
@@ -434,7 +440,23 @@ docker compose exec backup ls -lh /backups
 docker compose exec backup sh /ops/restore-test.sh
 ```
 
-O CI executa esse mesmo fluxo (job `backup-restore`). Copie os dumps para fora do host; detalhes em [SECURITY.md](SECURITY.md).
+O CI executa esse mesmo fluxo (job `backup-restore`).
+
+#### Cópia fora do servidor
+
+Com `BACKUP_REMOTE`, `BACKUP_ENCRYPTION_PASSWORD` e as variáveis `BACKUP_S3_*` no `.env` (ver `.env.example`):
+
+```bash
+docker compose --profile offsite up -d
+docker compose logs backup-offsite
+```
+
+Os dumps são cifrados antes de sair do servidor e mantidos por `BACKUP_OFFSITE_KEEP_DAYS` dias (padrão 30). **Guarde a senha da cifra, o `.env` e a `ENCRYPTION_KEY` fora do servidor.** Falhas aparecem só no log deste serviço. Para recuperar os arquivos:
+
+```bash
+mkdir -p restore
+docker compose --profile offsite run --rm -v "$PWD/restore:/restore" backup-offsite 'sh /ops/offsite.sh restore'
+```
 
 ### 📁 Estrutura do Projeto
 

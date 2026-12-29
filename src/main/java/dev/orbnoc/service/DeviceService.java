@@ -3,6 +3,7 @@ package dev.orbnoc.service;
 import dev.orbnoc.config.OrbNocProperties;
 import dev.orbnoc.core.DiagnosticsService;
 import dev.orbnoc.core.HostRejectedException;
+import dev.orbnoc.core.SnmpCommunity;
 import dev.orbnoc.core.NetGuard;
 import dev.orbnoc.core.ServiceProbes;
 import dev.orbnoc.domain.Device;
@@ -29,13 +30,16 @@ public class DeviceService {
     private final MetricHourlyRepository hourly;
     private final OrbNocProperties props;
     private final TargetPolicy policy;
+    private final SnmpCommunity communities;
 
     public DeviceService(
             DeviceRepository devices,
             MetricRepository metrics,
             MetricHourlyRepository hourly,
             OrbNocProperties props,
-            TargetPolicy policy) {
+            TargetPolicy policy,
+            SnmpCommunity communities) {
+        this.communities = communities;
         this.devices = devices;
         this.metrics = metrics;
         this.hourly = hourly;
@@ -109,6 +113,7 @@ public class DeviceService {
         d.setCertWarnDays(in.certWarnDays());
         d.setGroupName(Validate.optionalText(in.groupName(), "Grupo", 100));
         normalize(d);
+        if ("snmp".equals(d.getCheckType())) d.setKeyword(communities.seal(d.getKeyword()));
         try {
             return devices.saveAndFlush(d);
         } catch (DataIntegrityViolationException e) {
@@ -120,6 +125,10 @@ public class DeviceService {
     @Transactional
     public Device patch(Long userId, Long id, Map<String, Object> body) {
         Device d = get(userId, id);
+        // "keyword" guarda a comunidade cifrada (snmp) ou a palavra-chave (http): nunca passa de um para o outro.
+        String previousType = d.getCheckType();
+        String sealedCommunity = "snmp".equals(previousType) ? d.getKeyword() : null;
+        if (sealedCommunity != null) d.setKeyword(null);
         if (body.containsKey("name")) d.setName(Validate.text(str(body.get("name")), "Nome", 1, 255));
         if (body.containsKey("location")) d.setLocation(Validate.optionalText(str(body.get("location")), "Local", 255));
         if (body.containsKey("check_type")) {
@@ -163,7 +172,14 @@ public class DeviceService {
         if (body.containsKey("maintenance_until")) {
             d.setMaintenanceUntil(maintenance(body.get("maintenance_until")));
         }
+        boolean wasSnmp = "snmp".equals(previousType);
+        boolean isSnmp = "snmp".equals(d.getCheckType());
+        if (wasSnmp != isSnmp && !body.containsKey("keyword")) d.setKeyword(null);
         normalize(d);
+        if (isSnmp) {
+            boolean keep = wasSnmp && str(body.get("keyword")) == null;
+            d.setKeyword(keep && sealedCommunity != null ? sealedCommunity : communities.seal(d.getKeyword()));
+        }
         try {
             devices.updateConfig(d);
             return devices.findById(d.getId()).orElse(d);

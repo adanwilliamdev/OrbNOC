@@ -6,6 +6,7 @@ import dev.orbnoc.core.ProbeResult;
 import dev.orbnoc.core.ProbeSpec;
 import dev.orbnoc.core.Prober;
 import dev.orbnoc.core.ServiceProbes;
+import dev.orbnoc.core.SnmpCommunity;
 import dev.orbnoc.domain.Device;
 import org.springframework.stereotype.Component;
 
@@ -43,7 +44,10 @@ public class ProbeRunner {
     private final TargetPolicy policy;
     private final OrbNocProperties props;
 
-    public ProbeRunner(Prober prober, TargetPolicy policy, OrbNocProperties props) {
+    private final SnmpCommunity communities;
+
+    public ProbeRunner(Prober prober, TargetPolicy policy, OrbNocProperties props, SnmpCommunity communities) {
+        this.communities = communities;
         this.prober = prober;
         this.policy = policy;
         this.props = props;
@@ -59,9 +63,17 @@ public class ProbeRunner {
             // DNS vigia um nome, não um endereço alcançável: não há conexão a validar.
             String address = "dns".equals(target.type()) ? null : policy.resolve(target.host(), ownerAdmin).get(0);
             double timeout = Math.max(props.probeTimeoutSeconds(), SERVICE_MIN_TIMEOUT_SECONDS);
+            String keyword = target.keyword();
+            if ("snmp".equals(target.type())) {
+                keyword = communities.open(keyword);
+                // Sem isto a sonda tentaria "public" no lugar da comunidade configurada.
+                if (keyword == null && target.keyword() != null) {
+                    return ProbeResult.fail("snmp", target.port(), "Comunidade SNMP ilegível: grave-a novamente");
+                }
+            }
             return ServiceProbes.run(new ProbeSpec(
                     target.type(), target.host(), address, target.port(), target.path(), target.expectedStatus(),
-                    target.keyword(), target.dnsRecordType(), target.dnsExpected(), timeout));
+                    keyword, target.dnsRecordType(), target.dnsExpected(), timeout));
         } catch (HostRejectedException e) {
             return ProbeResult.fail(target.type(), target.port(), e.getMessage());
         }

@@ -69,6 +69,16 @@ public class UserRepository {
     }
 
     /** Insere (id nulo) ou atualiza; devolve a própria entidade, com o id gerado. */
+    public void updateLastLogin(Long id, java.time.Instant at) {
+        jdbc.update("UPDATE users SET last_login = ? WHERE id = ?", Rows.ts(at), id);
+    }
+
+    /** Troca a senha só se o hash gravado ainda é {@code expected}; devolve se trocou. */
+    public boolean updatePasswordHash(Long id, String expected, String replacement) {
+        return jdbc.update("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?",
+                replacement, id, expected) == 1;
+    }
+
     public User save(User u) {
         if (u.getId() == null) {
             Long id = jdbc.queryForObject(

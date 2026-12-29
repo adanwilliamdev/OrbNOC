@@ -56,3 +56,7 @@ services:
 
   caddy:
     logging: *logs
+
+  backup-offsite:
+    restart: always
+    logging: *logs

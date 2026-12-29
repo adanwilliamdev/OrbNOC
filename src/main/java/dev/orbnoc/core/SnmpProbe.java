@@ -9,7 +9,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** SNMP v2c: GET de sysUpTime.0 por UDP, sem bibliotecas. A comunidade vem no campo keyword. */
+/** SNMP v2c: GET de sysUpTime.0 por UDP, sem bibliotecas. A comunidade chega aberta em {@code keyword}. */
 public final class SnmpProbe {
 
     private static final byte[] SYS_UPTIME = {0x2b, 6, 1, 2, 1, 1, 3, 0};
@@ -45,13 +45,17 @@ public final class SnmpProbe {
         return tlv(0x30, integer(1), tlv(0x04, community.getBytes(StandardCharsets.UTF_8)), pdu);
     }
 
-    /** Confere que é um GetResponse do nosso pedido, sem erro. Lança em pacote truncado. */
+    /** Confere que é um GetResponse do nosso pedido, sem erro. Pacote truncado ou malformado é recusado. */
     static boolean valid(ByteBuffer in, int id) {
-        if (enter(in) != 0x30) return false;
-        skip(in); // versão
-        skip(in); // comunidade
-        if (enter(in) != 0xa2) return false;
-        return readInt(in) == id && readInt(in) == 0;
+        try {
+            if (enter(in) != 0x30) return false;
+            skip(in); // versão
+            skip(in); // comunidade
+            if (enter(in) != 0xa2) return false;
+            return readInt(in) == id && readInt(in) == 0;
+        } catch (java.nio.BufferUnderflowException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static int enter(ByteBuffer in) {

@@ -60,6 +60,11 @@ public class CoreBeans {
     }
 
     @Bean
+    dev.orbnoc.core.SnmpCommunity snmpCommunity(SecretBox box) {
+        return new dev.orbnoc.core.SnmpCommunity(box);
+    }
+
+    @Bean
     RateLimiter rateLimiter(RateLimitRepository store) {
         // Janelas no PostgreSQL: valem para todas as réplicas e sobrevivem a restart.
         return new RateLimiter(store);
