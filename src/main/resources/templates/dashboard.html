@@ -14,6 +14,7 @@
       <button type="button" class="btn btn-ghost btn-sm" data-action="sound" title="Som ao receber alerta crítico">Som: <span data-sound-state>desligado</span></button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="telegram">Telegram</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="webhook">Webhook</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="email">E-mail</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="test-all">Testar todos</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="refresh">Atualizar</button>
     </div>
@@ -69,6 +70,7 @@
     </form>
 
     <form class="filters" method="get" action="/">
+      <input type="hidden" name="grupo" th:value="${p.grupo()}">
       <input type="hidden" name="sort" th:value="${p.sort()}">
       <input type="hidden" name="dir" th:value="${p.dir()}">
       <input type="hidden" name="status" th:value="${p.status()}">
@@ -142,6 +144,22 @@
     <div class="form-actions">
       <button type="submit" class="btn btn-primary btn-sm" value="save">Salvar e testar</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="webhook-remove">Remover</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="email-dialog" class="dialog">
+  <form method="dialog" class="stack" id="email-form">
+    <h3>Notificações por e-mail</h3>
+    <p class="muted">Os alertas próximos no tempo chegam juntos, numa única mensagem.</p>
+    <label class="field"><span>Destinatário</span><input class="input" name="recipient" type="email" maxlength="255" autocomplete="email"></label>
+    <label class="check"><input type="checkbox" name="enabled"> Enviar alertas</label>
+    <p id="email-status" class="muted" hidden></p>
+    <p id="email-error" class="form-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-sm" value="save">Salvar e testar</button>
+      <button type="button" class="btn btn-outline btn-sm" data-action="email-remove">Remover</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Fechar</button>
     </div>
   </form>
