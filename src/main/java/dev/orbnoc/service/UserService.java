@@ -31,6 +31,7 @@ public class UserService {
     private final RateLimiter limiter;
     private final OrbNocProperties props;
     private final SessionCache sessionCache;
+    private final TwoFactorService twoFactor;
     /** Hash de mentira usado para gastar o mesmo tempo quando o usuário não existe. */
     private final String dummyHash;
 
@@ -41,7 +42,8 @@ public class UserService {
             PasswordEncoder encoder,
             RateLimiter limiter,
             OrbNocProperties props,
-            SessionCache sessionCache) {
+            SessionCache sessionCache,
+            TwoFactorService twoFactor) {
         this.users = users;
         this.accessLogs = accessLogs;
         this.sessions = sessions;
@@ -49,6 +51,7 @@ public class UserService {
         this.limiter = limiter;
         this.props = props;
         this.sessionCache = sessionCache;
+        this.twoFactor = twoFactor;
         this.dummyHash = encoder.encode("orbnoc-dummy-password");
     }
 
@@ -72,6 +75,14 @@ public class UserService {
      * não conseguir trancar de fora o dono legítimo com poucas tentativas.
      */
     public User login(String username, String password, String ip) {
+        return login(username, password, null, ip);
+    }
+
+    /**
+     * Como acima, com o segundo fator. Se a conta o usa e {@code code} não veio, lança
+     * {@link SecondFactorRequired} (a senha já foi conferida e nenhuma sessão é aberta).
+     */
+    public User login(String username, String password, String code, String ip) {
         Validate.require(username != null && !username.isEmpty() && username.length() <= 255, "Informe o usuário");
         Validate.require(password != null && !password.isEmpty() && password.length() <= 256, "Informe a senha");
         String lower = username.toLowerCase(Locale.ROOT);
@@ -89,6 +100,15 @@ public class UserService {
             registerLoginFailure(pairKey, userKey, ipKey);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciais inválidas");
         }
+        if (twoFactor.isEnabled(user.getId())) {
+            if (code == null || code.isBlank()) throw new SecondFactorRequired();
+            limitSecondFactor(user.getId());
+            if (code.length() > 20 || !twoFactor.verify(user.getId(), code)) {
+                registerLoginFailure(pairKey, userKey, ipKey);
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Código inválido");
+            }
+            clearSecondFactorLimit(user.getId());
+        }
         limiter.clear(pairKey);
         // Grava só a data: regravar a linha inteira desfaria mudanças feitas enquanto o Argon2 rodava.
         Instant now = Instant.now();
@@ -96,6 +116,39 @@ public class UserService {
         user.setLastLogin(now);
         log(user.getId(), "login", ip);
         return user;
+    }
+
+    /** A senha confere, mas falta o código do segundo fator. */
+    public static class SecondFactorRequired extends RuntimeException {}
+
+    /** Tentativas de código por usuário; conta antes de conferir, para pedidos simultâneos não passarem. */
+    void limitSecondFactor(Long userId) {
+        if (limiter.hit("totp:" + userId, props.loginWindowSeconds()) > props.loginMaxAttempts()) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Muitas tentativas; tente mais tarde");
+        }
+    }
+
+    void clearSecondFactorLimit(Long userId) {
+        limiter.clear("totp:" + userId);
+    }
+
+    /** Reconfirma a senha antes de uma mudança sensível, com o mesmo limite da troca de senha. */
+    void confirmPassword(User current, String password) {
+        Validate.require(password != null && !password.isEmpty() && password.length() <= 256, "Informe a senha atual");
+        String key = "pwchange:" + current.getId();
+        if (limiter.isBlocked(key, props.loginMaxAttempts())) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Muitas tentativas; tente mais tarde");
+        }
+        if (!verify(reload(current.getId()).getPasswordHash(), password)) {
+            limiter.hit(key, props.loginWindowSeconds());
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Senha atual incorreta");
+        }
+        limiter.clear(key);
+    }
+
+    void revokeSessions(Long userId) {
+        users.bumpTokenVersion(userId);
+        evictAfterCommit(userId);
     }
 
     private void registerLoginFailure(String pairKey, String userKey, String ipKey) {
