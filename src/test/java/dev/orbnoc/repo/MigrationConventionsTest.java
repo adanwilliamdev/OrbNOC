@@ -33,16 +33,19 @@ class MigrationConventionsTest {
      * versão, acrescente-a aqui no mesmo PR: a partir daí ela não pode mais mudar.
      */
     private static final Map<Integer, String> PUBLICADAS =
-            Map.of(
-                    1, "5acdb27b9a419f8e3740251fa0656b3b9a848772e4fdb74e082f99dbe6a98afd",
-                    2, "0007420fb3a85d8437556f4c44778236190d6db301cd280bdca99ceca4d8a2de",
-                    3, "08f9087ef41d498106c19267e85b5dc1efb407f2203dca05096aef2e7c8a0bd1",
-                    4, "b362c8136b2b5f04f0630445183f1574ee567ceb814e4a20be3d385139f19229",
-                    5, "a5fd3eb26b0ebba5ca34e3292e03e58c78ee528cf8b320eb3ddbdaf67d194ccd",
-                    6, "a07ad6a3a085fc2affb4a7dbcf4f5ad3f3614ead00f68038ec0ef582b02ba8e3",
-                    7, "e0e97fa7ca59ed6fdc4ea9be36383ef07f75a613423a69b371a9f16142f3e00a",
-                    8, "32cab62f56f4cb264fe768baafa96788c55c264243fda57fa46c4aa59fe626c6",
-                    9, "18c1784b42d3072bd40afa975137e2d16d160ca16ed1efc67cfe24fafc68903e");
+            Map.ofEntries(
+                    Map.entry(1, "5acdb27b9a419f8e3740251fa0656b3b9a848772e4fdb74e082f99dbe6a98afd"),
+                    Map.entry(2, "0007420fb3a85d8437556f4c44778236190d6db301cd280bdca99ceca4d8a2de"),
+                    Map.entry(3, "08f9087ef41d498106c19267e85b5dc1efb407f2203dca05096aef2e7c8a0bd1"),
+                    Map.entry(4, "b362c8136b2b5f04f0630445183f1574ee567ceb814e4a20be3d385139f19229"),
+                    Map.entry(5, "a5fd3eb26b0ebba5ca34e3292e03e58c78ee528cf8b320eb3ddbdaf67d194ccd"),
+                    Map.entry(6, "a07ad6a3a085fc2affb4a7dbcf4f5ad3f3614ead00f68038ec0ef582b02ba8e3"),
+                    Map.entry(7, "e0e97fa7ca59ed6fdc4ea9be36383ef07f75a613423a69b371a9f16142f3e00a"),
+                    Map.entry(8, "32cab62f56f4cb264fe768baafa96788c55c264243fda57fa46c4aa59fe626c6"),
+                    Map.entry(9, "18c1784b42d3072bd40afa975137e2d16d160ca16ed1efc67cfe24fafc68903e"),
+                    Map.entry(10, "accbc64552ae59d0a428a33db43b0bae8f0f3f773b78ac141bca18b4cea32c85"),
+                    Map.entry(11, "2fe814512ad88f049c6e13e600cc771ebc13c1b8e427f17dee434d53a60138be"),
+                    Map.entry(12, "2c2041128500a71e34c2d488612a08a6324a47b18687b98d37e008811b90dbda"));
 
     private static Map<Integer, Path> migracoes() throws IOException {
         Map<Integer, Path> porVersao = new TreeMap<>();
