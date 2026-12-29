@@ -3,6 +3,19 @@
 <body>
 
 <th:block th:fragment="top">
+  <nav class="groups" aria-label="Filtrar por grupo" th:if="${!groups.isEmpty() or !grupo.isEmpty()}">
+    <a class="group-chip" data-key="g:" href="/" th:classappend="${grupo.isEmpty()} ? 'on'">
+      <b>Todos os grupos</b>
+      <span th:replace="~{fragments/dashboard :: counts(${allStats.online()}, ${allStats.offline()}, ${allStats.unknown()})}"></span>
+    </a>
+    <a class="group-chip" th:each="g : ${groups}" th:attr="data-key=${'g:' + g.key()}" th:href="${@fmt.groupUrl('/', g.key())}"
+       th:classappend="${grupo == g.key()} ? 'on'" th:aria-current="${grupo == g.key()} ? 'true'">
+      <b th:text="${g.label()}">Grupo</b>
+      <span th:replace="~{fragments/dashboard :: counts(${g.online()}, ${g.offline()}, ${g.unknown()})}"></span>
+    </a>
+    <a class="link groups-wall" data-key="g:wall" th:if="${!grupo.isEmpty()}" th:href="${@fmt.groupUrl('/wallboard', grupo)}">Abrir no wallboard</a>
+  </nav>
+
   <section class="hero" aria-label="Resumo da rede" th:attr="data-offline=${stats.offline()}">
     <div class="hero-orb">
       <svg class="orb" viewBox="0 0 128 128" role="img" aria-label="Distribuição de status">
@@ -91,6 +104,12 @@
   </section>
 </th:block>
 
+<span class="group-counts" th:fragment="counts(online, offline, unknown)">
+  <span class="text-ok" th:text="${online} + ' online'">0 online</span>
+  <span th:classappend="${offline > 0} ? 'text-bad'" th:text="${offline} + ' offline'">0 offline</span>
+  <span class="muted" th:text="${unknown} + ' desconhecido'">0 desconhecido</span>
+</span>
+
 <th:block th:fragment="table">
   <p class="muted result-count" th:text="'Mostrando ' + ${devices.size()} + ' de ' + ${total} + ' dispositivos'">0</p>
   <div class="table-wrap" th:if="${!devices.isEmpty()}">
@@ -114,6 +133,7 @@
                 <i class="dot" th:classappend="'dot-' + ${@fmt.statusClass(d.status())}"></i><span th:text="${@fmt.statusLabel(d.status())}">Online</span>
               </span>
               <span class="pill pill-warn" th:if="${d.slaBreached()}" title="Latência acima do limite configurado">SLA</span>
+              <span class="pill pill-info" th:if="${inMaintenance.contains(d.id())}" title="Alertas silenciados">Manutenção</span>
             </td>
             <td>
               <button type="button" class="linklike" data-action="toggle-row" th:attr="data-id=${d.id()}" th:text="${d.name()}">nome</button>
