@@ -48,6 +48,10 @@ Com atualização em tempo real, alertas automatizados e relatórios de SLA, a a
 - **Relatórios de SLA:** análises de 24 horas, 7 dias e 30 dias, com exportação para CSV e Excel e versão para impressão.
 - **Diagnóstico de rede:** ferramentas de ping, traceroute, consulta DNS e teste de portas executadas pelo servidor.
 - **Wallboard para NOC:** painel em tela cheia, ideal para monitores e TVs de centros de operações.
+- **Painel por grupo:** totais de online, offline e desconhecido por grupo, com o filtro na URL (`/?grupo=Filial+SP`, também em `/wallboard`).
+- **E-mail:** com o SMTP configurado no `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY`), cada usuário informa só o destinatário. TLS obrigatório; alertas agrupados (no máximo um e-mail por usuário a cada `SMTP_DIGEST_SECONDS`, padrão 300).
+- **Manutenção recorrente:** janelas semanais por dispositivo ou grupo, com fuso horário, na página `/maintenance`.
+- **Verificação em duas etapas opcional:** TOTP com códigos de recuperação, na página `/security`.
 - **Controle de acesso:** perfis de administrador e usuário, com isolamento dos dispositivos de cada usuário.
 
 ## 🏗️ Arquitetura
@@ -243,7 +247,7 @@ Ao comparar versões, rode as duas no mesmo equipamento e com o mesmo `JAVA_OPTS
 
 ### ⬆️ Atualizando de uma versão com 2FA
 
-A migração `V7` roda automaticamente na inicialização e **apaga** os segredos TOTP e os códigos de recuperação. Faça um backup do banco antes e não mantenha réplicas da versão antiga rodando durante a atualização. Depois dela, o login pede apenas usuário e senha.
+A migração `V7` roda automaticamente na inicialização e **apaga** os segredos TOTP e os códigos de recuperação. Faça um backup do banco antes e não mantenha réplicas da versão antiga rodando durante a atualização. A `V13` traz o recurso de volta, desativado: quem usava precisa cadastrar de novo.
 
 ### ⬆️ Atualizando: comunidades SNMP cifradas
 
@@ -262,7 +266,7 @@ A migração `V10` e a primeira inicialização cifram as comunidades SNMP já g
 
 Resumo (o detalhe completo está em [docs/SEGURANCA.md](docs/SEGURANCA.md)):
 
-- Senhas com Argon2, limite de tentativas (compartilhado no PostgreSQL), sessões revogáveis. O login usa somente usuário e senha (sem verificação em duas etapas). Em instalações expostas à internet, restrinja o acesso por VPN, lista de IPs ou autenticação no proxy.
+- Senhas com Argon2, limite de tentativas (compartilhado no PostgreSQL), sessões revogáveis. A verificação em duas etapas é opcional, por usuário. Em instalações expostas à internet, restrinja o acesso por VPN, lista de IPs ou autenticação no proxy.
 - Proteção CSRF por origem, CSP, `X-Frame-Options`, `nosniff` e HSTS em produção.
 - Alvos validados (loopback, link-local, metadados de nuvem e reservados bloqueados; redes privadas configuráveis) e comandos de diagnóstico sem shell.
 - Segredos no banco cifrados, com rotação de chaves.
