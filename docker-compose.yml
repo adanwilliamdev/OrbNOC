@@ -30,6 +30,13 @@ services:
       # Rotação de chaves: a chave anterior continua valendo só para ler/validar o que já existe.
       JWT_SECRET_PREVIOUS: ${JWT_SECRET_PREVIOUS:-}
       ENCRYPTION_KEY_PREVIOUS: ${ENCRYPTION_KEY_PREVIOUS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-0}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_DIGEST_SECONDS: ${SMTP_DIGEST_SECONDS:-300}
       # CIDRs privados que usuários comuns podem monitorar (vazio = sem restrição extra).
       USER_ALLOWED_CIDRS: ${USER_ALLOWED_CIDRS:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
