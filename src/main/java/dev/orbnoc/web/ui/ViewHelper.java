@@ -1,13 +1,14 @@
 package dev.orbnoc.web.ui;
 
 import dev.orbnoc.web.api.Dto;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /** Funções de apresentação usadas nos templates como {@code ${@fmt.metodo(...)}}. */
 @Component("fmt")
@@ -153,12 +154,12 @@ public class ViewHelper {
     // ---- links que preservam filtros e ordenação ----------------------------------------------------
 
     public String filterUrl(DeviceQuery.Params p, String status) {
-        return buildUrl(p.q(), status, p.min(), p.max(), p.sort(), p.dir());
+        return buildUrl(p.q(), status, p.min(), p.max(), p.sort(), p.dir(), p.grupo());
     }
 
     public String sortUrl(DeviceQuery.Params p, String field) {
         String dir = field.equals(p.sort()) && "asc".equals(p.dir()) ? "desc" : "asc";
-        return buildUrl(p.q(), p.status(), p.min(), p.max(), field, dir);
+        return buildUrl(p.q(), p.status(), p.min(), p.max(), field, dir, p.grupo());
     }
 
     public String sortMark(DeviceQuery.Params p, String field) {
@@ -167,13 +168,34 @@ public class ViewHelper {
     }
 
     static String buildUrl(String q, String status, String min, String max, String sort, String dir) {
-        UriComponentsBuilder b = UriComponentsBuilder.fromPath("/");
-        if (!q.isEmpty()) b.queryParam("q", q);
-        if (!"all".equals(status)) b.queryParam("status", status);
-        if (!min.isEmpty()) b.queryParam("min", min);
-        if (!max.isEmpty()) b.queryParam("max", max);
-        if (!"name".equals(sort)) b.queryParam("sort", sort);
-        if (!"asc".equals(dir)) b.queryParam("dir", dir);
-        return b.build().encode().toUriString();
+        return buildUrl(q, status, min, max, sort, dir, "");
+    }
+
+    static String buildUrl(String q, String status, String min, String max, String sort, String dir, String grupo) {
+        StringBuilder b = new StringBuilder();
+        param(b, "grupo", grupo, "");
+        param(b, "q", q, "");
+        param(b, "status", status, "all");
+        param(b, "min", min, "");
+        param(b, "max", max, "");
+        param(b, "sort", sort, "name");
+        param(b, "dir", dir, "asc");
+        return b.isEmpty() ? "/" : "/?" + b;
+    }
+
+    /** Codifica o valor inteiro: um grupo como "P&D" ou "A+B" não pode quebrar a URL. */
+    private static void param(StringBuilder b, String name, String value, String standard) {
+        if (value.equals(standard)) return;
+        if (!b.isEmpty()) b.append('&');
+        b.append(name).append('=').append(URLEncoder.encode(value, StandardCharsets.UTF_8));
+    }
+
+    /** Link do painel (ou do wallboard) já filtrado por um grupo. */
+    public String groupUrl(String path, String grupo) {
+        return grupo == null || grupo.isEmpty() ? path : path + "?grupo=" + URLEncoder.encode(grupo, StandardCharsets.UTF_8);
+    }
+
+    public String groupLabel(String grupo) {
+        return DeviceQuery.NO_GROUP.equals(grupo) ? "Sem grupo" : grupo;
     }
 }
