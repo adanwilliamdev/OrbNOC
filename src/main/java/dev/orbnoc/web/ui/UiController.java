@@ -4,10 +4,12 @@ import dev.orbnoc.core.HostRejectedException;
 import dev.orbnoc.domain.Device;
 import dev.orbnoc.domain.Event;
 import dev.orbnoc.domain.User;
+import dev.orbnoc.service.AccountSecurityService;
 import dev.orbnoc.service.AuthService;
 import dev.orbnoc.service.DeviceService;
 import dev.orbnoc.service.DiagnosticFacade;
 import dev.orbnoc.service.EventService;
+import dev.orbnoc.service.MaintenanceService;
 import dev.orbnoc.service.SlaService;
 import dev.orbnoc.service.UserService;
 import dev.orbnoc.web.api.ApiException;
@@ -23,6 +25,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,6 +51,8 @@ public class UiController {
     private final DiagnosticFacade diagnostics;
     private final ViewHelper fmt;
     private final IncidentRepository incidents;
+    private final MaintenanceService maintenance;
+    private final AccountSecurityService security;
 
     public UiController(
             AuthService auth,
@@ -56,7 +62,9 @@ public class UiController {
             UserService users,
             DiagnosticFacade diagnostics,
             ViewHelper fmt,
-            IncidentRepository incidents) {
+            IncidentRepository incidents,
+            MaintenanceService maintenance,
+            AccountSecurityService security) {
         this.auth = auth;
         this.devices = devices;
         this.events = events;
@@ -65,6 +73,8 @@ public class UiController {
         this.diagnostics = diagnostics;
         this.fmt = fmt;
         this.incidents = incidents;
+        this.maintenance = maintenance;
+        this.security = security;
     }
 
     // ---- infraestrutura ------------------------------------------------------------------------------
@@ -90,8 +100,9 @@ public class UiController {
         return devices.list(user.getId()).stream().map(Dto.DeviceOut::from).toList();
     }
 
-    private static DeviceQuery.Params params(String q, String status, String min, String max, String sort, String dir) {
-        return DeviceQuery.Params.of(q, status, min, max, sort, dir);
+    private static DeviceQuery.Params params(
+            String q, String status, String min, String max, String sort, String dir, String grupo) {
+        return DeviceQuery.Params.of(q, status, min, max, sort, dir, grupo);
     }
 
     // ---- login ------------------------------------------------------------------------------------------
@@ -112,19 +123,21 @@ public class UiController {
             @RequestParam(defaultValue = "") String min,
             @RequestParam(defaultValue = "") String max,
             @RequestParam(defaultValue = "name") String sort,
-            @RequestParam(defaultValue = "asc") String dir) {
+            @RequestParam(defaultValue = "asc") String dir,
+            @RequestParam(defaultValue = "") String grupo) {
         User user = pageUser(request);
         if (user == null) return "redirect:/login";
         base(model, user, "dashboard");
-        model.addAttribute("p", params(q, status, min, max, sort, dir));
-        fillTop(model, user);
-        fillTable(model, user, params(q, status, min, max, sort, dir));
+        DeviceQuery.Params p = params(q, status, min, max, sort, dir, grupo);
+        model.addAttribute("p", p);
+        fillTop(model, user, p.grupo());
+        fillTable(model, user, p);
         return "dashboard";
     }
 
     @GetMapping("/ui/fragments/dashboard-top")
-    String dashboardTop(HttpServletRequest request, Model model) {
-        fillTop(model, fragmentUser(request));
+    String dashboardTop(HttpServletRequest request, Model model, @RequestParam(defaultValue = "") String grupo) {
+        fillTop(model, fragmentUser(request), grupo.strip());
         return "fragments/dashboard :: top";
     }
 
@@ -137,8 +150,9 @@ public class UiController {
             @RequestParam(defaultValue = "") String min,
             @RequestParam(defaultValue = "") String max,
             @RequestParam(defaultValue = "name") String sort,
-            @RequestParam(defaultValue = "asc") String dir) {
-        fillTable(model, fragmentUser(request), params(q, status, min, max, sort, dir));
+            @RequestParam(defaultValue = "asc") String dir,
+            @RequestParam(defaultValue = "") String grupo) {
+        fillTable(model, fragmentUser(request), params(q, status, min, max, sort, dir, grupo));
         return "fragments/dashboard :: table";
     }
 
@@ -148,8 +162,12 @@ public class UiController {
         return "fragments/layout :: badge";
     }
 
-    private void fillTop(Model model, User user) {
-        List<Dto.DeviceOut> all = deviceViews(user);
+    private void fillTop(Model model, User user, String grupo) {
+        List<Dto.DeviceOut> everything = deviceViews(user);
+        List<Dto.DeviceOut> all = DeviceQuery.inGroup(everything, grupo);
+        model.addAttribute("grupo", grupo);
+        model.addAttribute("groups", DeviceQuery.groups(everything));
+        model.addAttribute("allStats", DeviceQuery.stats(everything));
         DeviceQuery.Stats stats = DeviceQuery.stats(all);
         model.addAttribute("stats", stats);
         model.addAttribute("fleet", all.stream().sorted(Comparator.comparing(Dto.DeviceOut::name, String.CASE_INSENSITIVE_ORDER)).toList());
@@ -161,7 +179,7 @@ public class UiController {
         model.addAttribute("donut", statusDonut(stats));
 
         // histórico de disponibilidade (24 h)
-        List<Map<String, Object>> series = sla.uptimeSeries(user.getId(), 24);
+        List<Map<String, Object>> series = sla.uptimeSeries(user.getId(), 24, grupo);
         List<Double> values = new ArrayList<>();
         List<String> isos = new ArrayList<>();
         for (Map<String, Object> point : series) {
@@ -175,7 +193,7 @@ public class UiController {
         model.addAttribute("uptimeMin", lo);
 
         // últimos alertas
-        model.addAttribute("recent", alertRows(user.getId(), false, 6, all));
+        model.addAttribute("recent", recentAlerts(user.getId(), 6, all, grupo));
         model.addAttribute("unread", events.unreadCount(user.getId()));
     }
 
@@ -209,6 +227,12 @@ public class UiController {
         model.addAttribute("p", p);
         model.addAttribute("total", all.size());
         model.addAttribute("devices", DeviceQuery.apply(all, p));
+        List<MaintenanceService.Rule> rules = maintenance.rules(user.getId());
+        Instant now = Instant.now();
+        model.addAttribute("inMaintenance", devices.list(user.getId()).stream()
+                .filter(d -> MaintenanceService.inMaintenance(d, rules, now))
+                .map(Device::getId)
+                .collect(Collectors.toSet()));
     }
 
     private List<AlertRow> alertRows(Long userId, boolean unreadOnly, int limit, List<Dto.DeviceOut> all) {
@@ -219,6 +243,16 @@ public class UiController {
             rows.add(new AlertRow(Dto.EventOut.from(e), e.getDeviceId() == null ? "Dispositivo removido" : names.getOrDefault(e.getDeviceId(), "Dispositivo removido")));
         }
         return rows;
+    }
+
+    /** Alertas recentes; com filtro de grupo, só os de dispositivos do grupo (entre os 200 mais novos). */
+    private List<AlertRow> recentAlerts(Long userId, int limit, List<Dto.DeviceOut> visible, String grupo) {
+        if (grupo.isEmpty()) return alertRows(userId, false, limit, visible);
+        Set<Long> ids = visible.stream().map(Dto.DeviceOut::id).collect(Collectors.toSet());
+        return alertRows(userId, false, 200, visible).stream()
+                .filter(r -> ids.contains(r.event().deviceId()))
+                .limit(limit)
+                .toList();
     }
 
     // ---- incidentes -------------------------------------------------------------------------------
@@ -234,6 +268,35 @@ public class UiController {
         model.addAttribute("resumo", incidents.summary(user.getId(), since));
         model.addAttribute("incidentes", incidents.recent(user.getId(), since));
         return "incidents";
+    }
+
+    // ---- manutenção recorrente -------------------------------------------------------------------
+
+    public record WindowRow(long id, String target, String days, String start, int minutes, String timezone) {}
+
+    private static final List<String> DAY_NAMES = List.of("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom");
+
+    @GetMapping("/maintenance")
+    String maintenancePage(HttpServletRequest request, Model model) {
+        User user = pageUser(request);
+        if (user == null) return "redirect:/login";
+        base(model, user, "maintenance");
+        List<Dto.DeviceOut> all = deviceViews(user);
+        Map<Long, String> names = new HashMap<>();
+        for (Dto.DeviceOut d : all) names.put(d.id(), d.name());
+        model.addAttribute("deviceList",
+                all.stream().sorted(Comparator.comparing(Dto.DeviceOut::name, String.CASE_INSENSITIVE_ORDER)).toList());
+        model.addAttribute("groupNames",
+                all.stream().map(Dto.DeviceOut::groupName).filter(g -> g != null).distinct().sorted().toList());
+        model.addAttribute("dayNames", DAY_NAMES);
+        model.addAttribute("windows", maintenance.list(user.getId()).stream()
+                .map(w -> new WindowRow(
+                        w.id(),
+                        w.deviceId() != null ? names.getOrDefault(w.deviceId(), "Dispositivo") : "Grupo: " + w.groupName(),
+                        w.days().stream().map(n -> DAY_NAMES.get(n - 1)).collect(Collectors.joining(", ")),
+                        w.start(), w.durationMinutes(), w.timezone()))
+                .toList());
+        return "maintenance";
     }
 
     // ---- alertas ---------------------------------------------------------------------------------------------
@@ -421,29 +484,44 @@ public class UiController {
         if (user == null) return "redirect:/login";
         if (!"admin".equals(user.getRole())) return "redirect:/";
         base(model, user, "users");
-        model.addAttribute("list", users.list().stream().map(Dto.UserAdminOut::from).toList());
+        List<Dto.UserAdminOut> list = users.list().stream().map(Dto.UserAdminOut::from).toList();
+        model.addAttribute("list", list);
+        model.addAttribute("with2fa", list.stream()
+                .map(Dto.UserAdminOut::id)
+                .filter(id -> security.status(id).enabled())
+                .collect(Collectors.toSet()));
         return "users";
+    }
+
+    @GetMapping("/security")
+    String securityPage(HttpServletRequest request, Model model) {
+        User user = pageUser(request);
+        if (user == null) return "redirect:/login";
+        base(model, user, "security");
+        model.addAttribute("twoFactor", security.status(user.getId()));
+        return "security";
     }
 
     // ---- wallboard (tela cheia) -----------------------------------------------------------------------------------------
 
     @GetMapping("/wallboard")
-    String wallboard(HttpServletRequest request, Model model) {
+    String wallboard(HttpServletRequest request, Model model, @RequestParam(defaultValue = "") String grupo) {
         User user = pageUser(request);
         if (user == null) return "redirect:/login";
         model.addAttribute("user", user);
-        fillWall(model, user);
+        fillWall(model, user, grupo.strip());
         return "wallboard";
     }
 
     @GetMapping("/ui/fragments/wallboard")
-    String wallboardFragment(HttpServletRequest request, Model model) {
-        fillWall(model, fragmentUser(request));
+    String wallboardFragment(HttpServletRequest request, Model model, @RequestParam(defaultValue = "") String grupo) {
+        fillWall(model, fragmentUser(request), grupo.strip());
         return "fragments/wallboard :: board";
     }
 
-    private void fillWall(Model model, User user) {
-        List<Dto.DeviceOut> all = deviceViews(user);
+    private void fillWall(Model model, User user, String grupo) {
+        List<Dto.DeviceOut> all = DeviceQuery.inGroup(deviceViews(user), grupo);
+        model.addAttribute("grupo", grupo);
         DeviceQuery.Stats stats = DeviceQuery.stats(all);
         model.addAttribute("stats", stats);
         // situação geral: idle = sem medições, bad = há host offline, ok = tudo respondendo
@@ -451,7 +529,7 @@ public class UiController {
         model.addAttribute("breached", all.stream().filter(Dto.DeviceOut::slaBreached).count());
         model.addAttribute("donut", statusDonut(stats));
         model.addAttribute("bars", latencyBars(all, 5));
-        model.addAttribute("recent", alertRows(user.getId(), false, 7, all));
+        model.addAttribute("recent", recentAlerts(user.getId(), 7, all, grupo));
 
         // grade dos cartões: colunas e linhas proporcionais à quantidade, para preencher a TV
         int n = Math.max(1, all.size());
