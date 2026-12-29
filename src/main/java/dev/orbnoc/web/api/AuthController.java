@@ -33,9 +33,14 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    Dto.AuthOut login(@RequestBody Dto.LoginIn body, HttpServletRequest request, HttpServletResponse response) {
+    Object login(@RequestBody Dto.LoginIn body, HttpServletRequest request, HttpServletResponse response) {
         String ip = AuthService.clientIp(request);
-        User user = users.login(body.username(), body.password(), ip);
+        User user;
+        try {
+            user = users.login(body.username(), body.password(), body.code(), ip);
+        } catch (UserService.SecondFactorRequired e) {
+            return Map.of("success", false, "totp_required", true);
+        }
         auth.setSessionCookie(response, user, ip);
         return Dto.AuthOut.of(user);
     }
