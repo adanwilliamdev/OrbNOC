@@ -576,3 +576,16 @@ main.page:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* grupos: filtro e totais */
+.groups{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.group-chip{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid rgba(255,255,255,.12);border-radius:10px;color:inherit;text-decoration:none;font-size:.85rem}
+.group-chip:hover{border-color:rgba(255,255,255,.3)}
+.group-chip.on{border-color:currentColor;background:rgba(255,255,255,.07)}
+.group-counts{display:flex;gap:10px;font-size:.75rem}
+.group-counts .text-ok{color:#4ade80}
+.days{display:flex;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:0}
+.days legend{margin-bottom:6px;font-size:.85rem;opacity:.7}
+.security-card{max-width:480px}
+.qr{width:220px;height:220px;shape-rendering:crispEdges;border-radius:6px}
+a.who{color:inherit;text-decoration:none}
