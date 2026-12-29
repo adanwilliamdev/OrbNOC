@@ -7,6 +7,7 @@
     <div class="w-state-main">
       <i class="w-state-led"></i>
       <div>
+        <span class="pill pill-info" th:if="${!grupo.isEmpty()}" th:text="${'Grupo: ' + @fmt.groupLabel(grupo)}">Grupo</span>
         <b class="w-state-title" th:if="${stats.total() == 0}">Nenhum dispositivo</b>
         <b class="w-state-title" th:if="${stats.total() > 0 and state == 'idle'}">Aguardando checagens</b>
         <b class="w-state-title" th:if="${state == 'bad'}" th:text="${stats.offline() == 1} ? '1 dispositivo offline' : ${stats.offline()} + ' dispositivos offline'">2 dispositivos offline</b>
