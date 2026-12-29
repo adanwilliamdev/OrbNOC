@@ -55,19 +55,27 @@ public class MetricHourlyRepository {
     }
 
     /** Linhas: hora, online, offline, amostras, amostras ok, soma de (latência média × ok). */
-    public List<Object[]> uptimeSeries(Long userId, Instant since) {
+    public List<Object[]> uptimeSeries(Long userId, Instant since, String group) {
+        String filter = "";
+        List<Object> args = new java.util.ArrayList<>(List.of(userId, Rows.ts(since)));
+        if ("__sem_grupo__".equals(group)) {
+            filter = "AND d.group_name IS NULL ";
+        } else if (group != null && !group.isEmpty()) {
+            filter = "AND d.group_name = ? ";
+            args.add(group);
+        }
         return jdbc.query(
                 "SELECT m.hour, "
                         + "sum(CASE WHEN m.ok_samples > 0 THEN 1 ELSE 0 END), "
                         + "sum(CASE WHEN m.ok_samples = 0 THEN 1 ELSE 0 END), "
                         + "sum(m.samples), sum(m.ok_samples), sum(m.avg_latency * m.ok_samples) "
                         + "FROM metrics_hourly m JOIN devices d ON d.id = m.device_id "
-                        + "WHERE d.user_id = ? AND m.hour >= ? GROUP BY m.hour ORDER BY m.hour",
+                        + "WHERE d.user_id = ? AND m.hour >= ? " + filter + "GROUP BY m.hour ORDER BY m.hour",
                 (rs, i) -> new Object[] {
                     Rows.instant(rs, "hour"),
                     rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getObject(6, Double.class)
                 },
-                userId, Rows.ts(since));
+                args.toArray());
     }
 
     public int deleteOlderThan(Instant cutoff) {
