@@ -244,3 +244,32 @@ test("syncFilterControls alinha os controles à URL", () => {
   assert.equal(document.querySelector("[data-clear]").classList.contains("is-off"), false);
   assert.equal(document.querySelector("details.advanced").open, true);
 });
+
+test("filtro de grupo: vai para a URL pelo formulário e é alinhado a ela", () => {
+  const form = '<form class="filters"><input type="hidden" name="grupo" value="Filial SP"><input name="q" value="sw"></form>';
+  const { window, document, lib } = load("<body>" + form + "</body>");
+  const url = lib.filterUrlFromForm(document.querySelector("form"));
+  assert.equal(new window.URLSearchParams(url.split("?")[1]).get("grupo"), "Filial SP");
+
+  const other = load("<body>" + form + "</body>", { url: "http://localhost/?grupo=P%26D" });
+  other.lib.syncFilterControls();
+  assert.equal(other.document.querySelector('[name="grupo"]').value, "P&D");
+});
+
+test("clicar num grupo mantém a busca e o status da URL", () => {
+  const { window, document } = load(
+    '<body><div data-fragment="/x"></div><nav class="groups"><a href="/?grupo=Filial+SP">Filial</a><a href="/">Todos</a></nav></body>',
+    { url: "http://localhost/?q=sw&status=offline", fetchImpl: () => new Promise(() => {}) }
+  );
+  const click = (a) => a.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+  const [group, all] = document.querySelectorAll("a");
+  click(group);
+  let params = new window.URLSearchParams(window.location.search);
+  assert.equal(params.get("grupo"), "Filial SP");
+  assert.equal(params.get("q"), "sw");
+  assert.equal(params.get("status"), "offline");
+  click(all);
+  params = new window.URLSearchParams(window.location.search);
+  assert.equal(params.has("grupo"), false);
+  assert.equal(params.get("q"), "sw");
+});
