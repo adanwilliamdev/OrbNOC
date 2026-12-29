@@ -25,7 +25,11 @@ public class AdminBootstrap implements ApplicationRunner {
     private final UserRepository users;
     private final UserService userService;
 
-    public AdminBootstrap(OrbNocProperties props, UserRepository users, UserService userService) {
+    private final TwoFactorService twoFactor;
+
+    public AdminBootstrap(
+            OrbNocProperties props, UserRepository users, UserService userService, TwoFactorService twoFactor) {
+        this.twoFactor = twoFactor;
         this.props = props;
         this.users = users;
         this.userService = userService;
@@ -56,6 +60,7 @@ public class AdminBootstrap implements ApplicationRunner {
             existing.setActive(true);
             users.save(existing);
             users.bumpTokenVersion(existing.getId()); // a recuperação de acesso também derruba sessões antigas
+            twoFactor.disable(existing.getId()); // e desliga o 2FA, para quem perdeu o celular
             log.warn("Senha do admin '{}' redefinida (ADMIN_FORCE_RESET). Remova a variável após o uso.",
                     existing.getUsername());
         } else if (!existing.getUsername().equals(props.adminUsername())) {
