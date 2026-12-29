@@ -98,9 +98,14 @@ public class SlaService {
 
     /** Série horária agregada da frota: hora, online, offline, uptime %, latência média. */
     public List<Map<String, Object>> uptimeSeries(Long userId, int hours) {
+        return uptimeSeries(userId, hours, "");
+    }
+
+    /** Como acima, restrita a um grupo ("" = todos; {@code __sem_grupo__} = sem grupo). */
+    public List<Map<String, Object>> uptimeSeries(Long userId, int hours, String group) {
         Instant since = Instant.now().minus(Duration.ofHours(hours)).truncatedTo(ChronoUnit.HOURS);
         List<Map<String, Object>> series = new java.util.ArrayList<>();
-        for (Object[] r : hourly.uptimeSeries(userId, since)) {
+        for (Object[] r : hourly.uptimeSeries(userId, since, group)) {
             long samples = ((Number) r[3]).longValue();
             long ok = ((Number) r[4]).longValue();
             Double weighted = r[5] == null ? null : ((Number) r[5]).doubleValue();
