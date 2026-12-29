@@ -40,6 +40,8 @@
     <a href="/alerts" th:classappend="${nav == 'alerts'} ? 'active'"><svg><use href="#i-bell"/></svg>Alertas
       <span class="badge-slot" data-fragment="/ui/fragments/alert-badge"><th:block th:replace="~{fragments/layout :: badge}"></th:block></span>
     </a>
+    <a href="/maintenance" th:classappend="${nav == 'maintenance'} ? 'active'"><svg><use href="#i-pulse"/></svg>Manutenção</a>
+    <a href="/security" th:classappend="${nav == 'security'} ? 'active'"><svg><use href="#i-users"/></svg>Segurança</a>
     <a href="/reports" th:classappend="${nav == 'reports'} ? 'active'"><svg><use href="#i-chart"/></svg>Relatórios</a>
     <a href="/diagnostic" th:classappend="${nav == 'diagnostic'} ? 'active'"><svg><use href="#i-pulse"/></svg>Diagnóstico</a>
     <a href="/users" th:if="${isAdmin}" th:classappend="${nav == 'users'} ? 'active'"><svg><use href="#i-users"/></svg>Usuários</a>
@@ -50,7 +52,7 @@
     <span class="conn" data-conn>Conectando…</span>
     <div class="appbar-user">
       <span class="avatar" th:text="${#strings.substring(user.username, 0, 1)}">u</span>
-      <span class="who" th:text="${user.username}">usuário</span>
+      <a class="who" href="/security" title="Segurança da conta" th:text="${user.username}">usuário</a>
       <button type="button" class="icon-btn" data-action="logout" aria-label="Sair" title="Sair"><svg><use href="#i-out"/></svg></button>
     </div>
   </div>
