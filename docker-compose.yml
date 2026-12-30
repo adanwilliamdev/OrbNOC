@@ -161,7 +161,7 @@ services:
 
   # Entrega os alertas do Prometheus (ver ALERT_* no .env.example).
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     profiles: ["monitoring"]
     restart: unless-stopped
     environment:
