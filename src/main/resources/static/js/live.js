@@ -550,7 +550,70 @@
     } catch (e) { toast(errorText(e), 'bad'); }
   }
 
+  let editDeviceId = null;
+  let silenceDeviceId = null;
+
+  function deviceBody(v) {
+    const web = v.check_type === 'http' || v.check_type === 'https';
+    return {
+      name: v.name, ip: v.ip, location: v.location || null, check_type: v.check_type,
+      port: ['tcp', 'http', 'https', 'ssl', 'snmp'].includes(v.check_type) ? intOrNull(v.port) : null,
+      interval_seconds: intOrNull(v.interval_seconds), failure_threshold: intOrNull(v.failure_threshold),
+      sla_threshold_ms: intOrNull(v.sla_threshold_ms),
+      http_path: web ? (v.http_path || null) : null,
+      expected_status: web ? (v.expected_status || null) : null,
+      keyword: web ? (v.keyword || null) : v.check_type === 'snmp' ? (v.community || null) : null,
+      cert_warn_days: ['https', 'ssl'].includes(v.check_type) ? intOrNull(v.cert_warn_days) : null,
+      dns_record_type: v.check_type === 'dns' ? v.dns_record_type : null,
+      dns_expected: v.check_type === 'dns' ? (v.dns_expected || null) : null,
+      group_name: v.group_name || null,
+    };
+  }
+
   const actions = {
+    async edit(el) {
+      try {
+        const all = await api('/api/devices');
+        const device = all.find((d) => d.id === Number(el.dataset.id));
+        if (!device) { toast('Dispositivo não encontrado', 'bad'); return; }
+        const form = $('#edit-device-form');
+        form.reset();
+        const parent = form.elements.parent_id;
+        parent.length = 1;
+        all.filter((d) => d.id !== device.id)
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .forEach((d) => parent.add(Object.assign(document.createElement('option'), { value: d.id, textContent: d.name + ' (' + d.ip + ')' })));
+        // a comunidade SNMP nunca vem do servidor, por isso "community" fica vazio
+        Object.entries(device).forEach(([key, value]) => {
+          const field = form.elements.namedItem(key);
+          if (field && value !== null) field.value = value;
+        });
+        editDeviceId = device.id;
+        syncCheckFields(form);
+        showError('edit-error', '');
+        openDialog('edit-dialog');
+      } catch (e) { toast(errorText(e), 'bad'); }
+    },
+    silence(el) {
+      silenceDeviceId = Number(el.dataset.id);
+      const until = el.dataset.until ? new Date(el.dataset.until) : null;
+      const active = until !== null && until.getTime() > Date.now();
+      $('#silence-name').textContent = el.dataset.name;
+      $('#silence-status').textContent = active ? 'Silenciado até ' + until.toLocaleString() + '.' : '';
+      $('#silence-status').hidden = !active;
+      $('#silence-off').hidden = !active;
+      openDialog('silence-dialog');
+    },
+    async 'silence-set'(el) {
+      const hours = Number(el.dataset.hours);
+      const until = hours ? new Date(Date.now() + hours * 3600000).toISOString() : null;
+      try {
+        await api('/api/devices/' + silenceDeviceId, { method: 'PATCH', body: { maintenance_until: until } });
+        toast(hours ? 'Alertas silenciados por ' + hours + ' h' : 'Alertas reativados', 'ok');
+        closeDialog(el);
+        refreshFragments();
+      } catch (e) { toast(errorText(e), 'bad'); }
+    },
     async logout() {
       try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* segue para o login */ }
       location.href = '/login';
@@ -848,21 +911,7 @@
     } else if (form.id === 'add-device-form') {
       event.preventDefault();
       showError('add-error', '');
-      const v = formValues(form);
-      const web = v.check_type === 'http' || v.check_type === 'https';
-      const body = {
-        name: v.name, ip: v.ip, location: v.location || null, check_type: v.check_type,
-        port: ['tcp', 'http', 'https', 'ssl', 'snmp'].includes(v.check_type) ? intOrNull(v.port) : null,
-        interval_seconds: intOrNull(v.interval_seconds), failure_threshold: intOrNull(v.failure_threshold),
-        sla_threshold_ms: intOrNull(v.sla_threshold_ms),
-        http_path: web ? (v.http_path || null) : null,
-        expected_status: web ? (v.expected_status || null) : null,
-        keyword: web ? (v.keyword || null) : v.check_type === 'snmp' ? (v.community || null) : null,
-        cert_warn_days: ['https', 'ssl'].includes(v.check_type) ? intOrNull(v.cert_warn_days) : null,
-        dns_record_type: v.check_type === 'dns' ? v.dns_record_type : null,
-        dns_expected: v.check_type === 'dns' ? (v.dns_expected || null) : null,
-        group_name: v.group_name || null,
-      };
+      const body = deviceBody(formValues(form));
       try {
         await api('/api/devices', { method: 'POST', body });
         form.reset();
@@ -871,6 +920,18 @@
         toast('Dispositivo adicionado', 'ok');
         refreshFragments();
       } catch (e) { showError('add-error', errorText(e)); }
+    } else if (form.id === 'edit-device-form') {
+      event.preventDefault();
+      showError('edit-error', '');
+      const v = formValues(form);
+      try {
+        await api('/api/devices/' + editDeviceId, {
+          method: 'PATCH', body: { ...deviceBody(v), parent_id: intOrNull(v.parent_id) },
+        });
+        closeDialog(form);
+        toast('Alterações salvas', 'ok');
+        refreshFragments();
+      } catch (e) { showError('edit-error', errorText(e)); }
     } else if (form.id === 'sla-form') {
       event.preventDefault();
       const value = $('#sla-input').value;
@@ -1009,7 +1070,7 @@
 
   document.addEventListener('change', (event) => {
     const select = event.target;
-    if (select.name === 'check_type' && select.form && select.form.id === 'add-device-form') {
+    if (select.name === 'check_type' && select.form && ['add-device-form', 'edit-device-form'].includes(select.form.id)) {
       syncCheckFields(select.form);
     }
   });
