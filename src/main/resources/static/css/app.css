@@ -594,3 +594,5 @@ a.who{color:inherit;text-decoration:none}
 .dialog-wide { width: min(46rem, calc(100vw - 2rem)); max-width: none; max-height: 90vh; overflow: auto; }
 .period { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0 0 1rem; }
 .source-link { color: var(--text-3); font-size: 0.75rem; }
+.public-body { padding: 0; }
+.public-page { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem; display: grid; gap: 1rem; }
