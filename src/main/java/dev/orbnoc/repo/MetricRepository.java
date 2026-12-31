@@ -50,8 +50,9 @@ public class MetricRepository {
     public List<Metric> findByDeviceIdAndRecordedAtGreaterThanEqualOrderByRecordedAtAsc(
             Long deviceId, Instant since, int limit) {
         return jdbc.query(
-                "SELECT " + COLUMNS + " FROM metrics WHERE device_id = ? AND recorded_at >= ? "
-                        + "ORDER BY recorded_at ASC, id ASC LIMIT ?",
+                // o limite descarta as amostras mais antigas, nunca as recentes
+                "SELECT * FROM (SELECT " + COLUMNS + " FROM metrics WHERE device_id = ? AND recorded_at >= ? "
+                        + "ORDER BY recorded_at DESC, id DESC LIMIT ?) recentes ORDER BY recorded_at ASC, id ASC",
                 MAPPER, deviceId, Rows.ts(since), limit);
     }
 
