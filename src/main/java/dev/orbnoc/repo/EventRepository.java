@@ -129,6 +129,35 @@ public class EventRepository {
                 id);
     }
 
+    /** Queda silenciada, ainda à espera de decisão. */
+    public record Deferred(long userId, long deviceId, Instant clearSince) {}
+
+    public void defer(Long id) {
+        jdbc.update("UPDATE events SET notify_deferred = TRUE, deferred_clear_since = NULL WHERE id = ?", id);
+    }
+
+    /** Uma linha por dispositivo. */
+    public List<Deferred> findDeferred() {
+        return jdbc.query(
+                "SELECT DISTINCT ON (device_id) user_id, device_id, deferred_clear_since FROM events "
+                        + "WHERE notify_deferred AND device_id IS NOT NULL ORDER BY device_id, id DESC",
+                (rs, n) -> new Deferred(
+                        rs.getLong("user_id"), rs.getLong("device_id"), Rows.instant(rs, "deferred_clear_since")));
+    }
+
+    public void setDeferredClearSince(long deviceId, Instant since) {
+        jdbc.update(
+                "UPDATE events SET deferred_clear_since = ? WHERE device_id = ? AND notify_deferred",
+                Rows.ts(since), deviceId);
+    }
+
+    public void clearDeferred(long deviceId) {
+        jdbc.update(
+                "UPDATE events SET notify_deferred = FALSE, deferred_clear_since = NULL "
+                        + "WHERE device_id = ? AND notify_deferred",
+                deviceId);
+    }
+
     public long countPendingNotifications() {
         Long n = jdbc.queryForObject("SELECT count(*) FROM events WHERE notify_pending", Long.class);
         return n == null ? 0 : n;
