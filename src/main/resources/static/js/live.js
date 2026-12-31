@@ -571,6 +571,38 @@
   }
 
   const actions = {
+    async pause(el) {
+      const paused = el.dataset.paused !== 'true';
+      try {
+        await api('/api/devices/' + el.dataset.id + '/pause', { method: 'POST', body: { paused } });
+        toast(paused ? 'Monitor pausado' : 'Monitor retomado', 'ok');
+        refreshFragments();
+      } catch (e) { toast(errorText(e), 'bad'); }
+    },
+    async reminder() {
+      try {
+        const saved = await api('/api/alerts/reminder');
+        const form = $('#reminder-form');
+        form.reset();
+        if (saved.after_minutes) {
+          form.elements.after_minutes.value = saved.after_minutes;
+          form.elements.channel.value = saved.channel;
+        }
+        showError('reminder-error', '');
+        openDialog('reminder-dialog');
+      } catch (e) { toast(errorText(e), 'bad'); }
+    },
+    'csv-import'() {
+      $('#csv-form').reset();
+      showError('csv-error', '');
+      openDialog('csv-dialog');
+    },
+    async 'status-page-delete'(el) {
+      try {
+        await api('/api/status-pages/' + el.dataset.id, { method: 'DELETE' });
+        location.reload();
+      } catch (e) { toast(errorText(e), 'bad'); }
+    },
     async edit(el) {
       try {
         const all = await api('/api/devices');
@@ -932,6 +964,32 @@
         toast('Alterações salvas', 'ok');
         refreshFragments();
       } catch (e) { showError('edit-error', errorText(e)); }
+    } else if (form.id === 'reminder-form') {
+      event.preventDefault();
+      showError('reminder-error', '');
+      const v = formValues(form);
+      try {
+        await api('/api/alerts/reminder', { method: 'PUT', body: { after_minutes: intOrNull(v.after_minutes), channel: v.channel } });
+        closeDialog(form);
+        toast('Lembrete salvo', 'ok');
+      } catch (e) { showError('reminder-error', errorText(e)); }
+    } else if (form.id === 'csv-form') {
+      event.preventDefault();
+      showError('csv-error', '');
+      try {
+        const csv = await form.elements.file.files[0].text();
+        const r = await api('/api/devices/import', { method: 'POST', body: { csv } });
+        toast(r.created + ' monitor(es) importado(s)', r.errors.length ? 'warn' : 'ok');
+        if (r.errors.length) showError('csv-error', r.errors.slice(0, 10).join(' | '));
+        else closeDialog(form);
+        refreshFragments();
+      } catch (e) { showError('csv-error', errorText(e)); }
+    } else if (form.id === 'status-page-form') {
+      event.preventDefault();
+      try {
+        await api('/api/status-pages', { method: 'POST', body: formValues(form) });
+        location.reload();
+      } catch (e) { toast(errorText(e), 'bad'); }
     } else if (form.id === 'sla-form') {
       event.preventDefault();
       const value = $('#sla-input').value;
