@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="refresh" content="60">
+  <title th:text="'Status: ' + ${title}">Status</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="public-body">
+<main class="public-page">
+  <h1 th:text="${title}">Grupo</h1>
+  <p th:class="${down > 0} ? 'text-bad' : 'text-ok'"
+     th:text="${services.isEmpty()} ? 'Nenhum serviço neste grupo.' : (${down > 0} ? ${down} + ' serviço(s) fora do ar' : 'Nenhum serviço fora do ar')"></p>
+  <section class="card">
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Serviço</th><th>Situação</th><th class="num">Disponibilidade em 30 dias</th></tr></thead>
+        <tbody>
+          <tr th:each="s : ${services}">
+            <td th:text="${s.name()}"></td>
+            <td><span class="pill" th:classappend="'pill-' + ${s.css()}" th:text="${s.state()}"></span></td>
+            <td class="num" th:text="${@fmt.pct(s.uptime(), 2)}"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Quedas nos últimos 7 dias (UTC)</h2>
+    <ul th:if="${!outages.isEmpty()}">
+      <li th:each="o : ${outages}"
+          th:text="${o.device()} + ': de ' + ${@fmt.utc(o.startedAt())} + (${o.resolvedAt() == null} ? ', ainda em aberto' : ' até ' + ${@fmt.utc(o.resolvedAt())})"></li>
+    </ul>
+    <p class="empty" th:if="${outages.isEmpty()}">Nenhuma queda registrada.</p>
+  </section>
+</main>
+</body>
+</html>
