@@ -10,6 +10,7 @@ import dev.orbnoc.repo.MetricRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -22,12 +23,15 @@ public class CheckService {
     private final DeviceRepository devices;
     private final EventService events;
     private final MeterRegistry meters;
+    private final MaintenanceService maintenance;
 
-    public CheckService(MetricRepository metrics, DeviceRepository devices, EventService events, MeterRegistry meters) {
+    public CheckService(MetricRepository metrics, DeviceRepository devices, EventService events, MeterRegistry meters,
+            MaintenanceService maintenance) {
         this.metrics = metrics;
         this.devices = devices;
         this.events = events;
         this.meters = meters;
+        this.maintenance = maintenance;
     }
 
     /** Deve rodar dentro de uma transação do chamador. Devolve os eventos criados. */
@@ -47,6 +51,7 @@ public class CheckService {
 
         List<Metric> newMetrics = new ArrayList<>(list.size());
         List<Event> created = new ArrayList<>();
+        Map<Long, List<MaintenanceService.Rule>> rules = new HashMap<>();
         for (Device device : list) {
             ProbeResult result = results.getOrDefault(device.getId(), ProbeResult.fail("icmp", null, "sem resultado"));
             List<Double> recent = history.getOrDefault(device.getId(), List.of());
@@ -59,6 +64,8 @@ public class CheckService {
             metric.setLatency(result.ok() ? result.latencyMs() : null);
             metric.setJitter(device.getJitter());
             metric.setPacketLoss(device.getPacketLoss());
+            metric.setMaintenance(MaintenanceService.inMaintenance(
+                    device, rules.computeIfAbsent(device.getUserId(), maintenance::rules), now));
             newMetrics.add(metric);
 
             meters.counter(
