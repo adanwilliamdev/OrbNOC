@@ -43,6 +43,15 @@ public class IncidentRepository {
                 userId, Rows.ts(since));
     }
 
+    public List<Incident> forDevice(Long userId, Long deviceId, int limit) {
+        return jdbc.query(
+                "SELECT d.name, i.started_at, i.resolved_at FROM incidents i JOIN devices d ON d.id = i.device_id "
+                        + "WHERE i.user_id = ? AND i.device_id = ? ORDER BY i.started_at DESC LIMIT ?",
+                (rs, n) -> new Incident(
+                        rs.getString("name"), Rows.instant(rs, "started_at"), Rows.instant(rs, "resolved_at")),
+                userId, deviceId, limit);
+    }
+
     public Summary summary(Long userId, Instant since) {
         return jdbc.queryForObject(
                 "SELECT count(*) AS total, count(*) FILTER (WHERE resolved_at IS NULL) AS abertos, "
