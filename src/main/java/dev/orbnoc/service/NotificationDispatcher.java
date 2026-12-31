@@ -150,9 +150,14 @@ public class NotificationDispatcher {
                 finish(event);
             } else {
                 Long userId = event.getUserId();
-                Notifier.Target target = cached(telegram, userId, id -> notifier.loadTarget(id, true));
-                WebhookService.Config hook = cached(hooks, userId, webhooks::loadConfig);
-                boolean email = cached(mail, userId, emails::isEnabled);
+                String only = event.getNotifyChannel();
+                Notifier.Target target = only == null || only.equals("telegram")
+                        ? cached(telegram, userId, id -> notifier.loadTarget(id, true))
+                        : null;
+                WebhookService.Config hook = only == null || only.equals("webhook")
+                        ? cached(hooks, userId, webhooks::loadConfig)
+                        : null;
+                boolean email = (only == null || only.equals("email")) && cached(mail, userId, emails::isEnabled);
                 if (email) emails.enqueue(userId, event.getId()); // grava antes de concluir o evento
                 if (target == null && hook == null) {
                     finish(event);
