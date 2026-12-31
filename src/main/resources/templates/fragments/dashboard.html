@@ -147,6 +147,10 @@
             <td class="muted"><time data-localtime="rel" th:attr="data-iso=${d.lastCheck()}" th:text="${@fmt.ago(d.lastCheck())}">—</time></td>
             <td class="actions-col">
               <button type="button" class="btn btn-outline btn-xs" data-action="ping" th:attr="data-id=${d.id()}">Checar</button>
+              <a class="btn btn-outline btn-xs" th:href="@{/devices/{id}(id=${d.id()})}">Detalhes</a>
+              <button type="button" class="btn btn-outline btn-xs" data-action="edit" th:attr="data-id=${d.id()}">Editar</button>
+              <button type="button" class="btn btn-outline btn-xs" data-action="silence"
+                      th:attr="data-id=${d.id()},data-name=${d.name()},data-until=${d.maintenanceUntil()}">Silenciar</button>
               <button type="button" class="btn btn-outline btn-xs" data-action="sla"
                       th:attr="data-id=${d.id()},data-name=${d.name()},data-threshold=${d.slaThresholdMs()}">Limite</button>
               <button type="button" class="btn btn-danger btn-xs" data-action="remove" th:attr="data-id=${d.id()},data-name=${d.name()}">Remover</button>
