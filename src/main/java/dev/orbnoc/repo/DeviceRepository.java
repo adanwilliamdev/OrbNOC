@@ -136,6 +136,28 @@ public class DeviceRepository {
      * O filtro de vencimento roda no SQL: vence quando passou {@code intervalo - tick/2} desde a
      * última checagem (ou nunca foi checado). Só as colunas necessárias para sondar são lidas.
      */
+    public java.util.Set<Long> pausedIds(long userId) {
+        return new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT id FROM devices WHERE user_id = ? AND paused", Long.class, userId));
+    }
+
+    public boolean isPaused(long deviceId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT COALESCE((SELECT paused FROM devices WHERE id = ?), FALSE)", Boolean.class, deviceId));
+    }
+
+    /** Pausar ou retomar zera o estado e encerra o incidente aberto; o histórico fica. */
+    public void setPaused(long deviceId, boolean paused) {
+        int changed = jdbc.update(
+                "UPDATE devices SET paused = ?, status = 'unknown', consecutive_failures = 0, sla_breached = FALSE, "
+                        + "latency = NULL, last_error = NULL, last_check = NULL, last_status_change = now() "
+                        + "WHERE id = ? AND paused <> ?",
+                paused, deviceId, paused);
+        if (changed == 0) return;
+        jdbc.update("UPDATE incidents SET resolved_at = now() WHERE device_id = ? AND resolved_at IS NULL", deviceId);
+        jdbc.update("UPDATE events SET notify_deferred = FALSE WHERE device_id = ? AND notify_deferred", deviceId);
+    }
+
     /** Intervalo de confirmação depois de uma falha, antes de o dispositivo ser dado como offline. */
     static final int RETRY_SECONDS = 5;
 
@@ -144,7 +166,7 @@ public class DeviceRepository {
                 "SELECT d.id, d.ip, d.check_type, d.port, (u.role = 'admin') AS owner_admin, d.http_path, "
                         + "d.expected_status, d.keyword, d.dns_record_type, d.dns_expected "
                         + "FROM devices d JOIN users u ON u.id = d.user_id "
-                        + "WHERE u.is_active AND (d.last_check IS NULL "
+                        + "WHERE u.is_active AND NOT d.paused AND (d.last_check IS NULL "
                         + "OR d.last_check <= ?::timestamptz - make_interval(secs => (CASE "
                         + "WHEN d.consecutive_failures > 0 AND d.consecutive_failures < d.failure_threshold "
                         + "THEN LEAST(d.interval_seconds, " + RETRY_SECONDS + ") ELSE d.interval_seconds END) - ?)) "
