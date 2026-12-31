@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Status público')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appbar}"></header>
+<main class="page">
+  <h1>Status público</h1>
+  <p class="muted">Quem tiver o link vê, sem login, os nomes, a situação e as quedas dos monitores do grupo. Hosts não aparecem.</p>
+  <form id="status-page-form" class="card period" th:if="${!groups.isEmpty()}">
+    <select class="input" name="group_name" aria-label="Grupo"><option th:each="g : ${groups}" th:value="${g}" th:text="${g}"></option></select>
+    <button type="submit" class="btn btn-primary btn-sm">Publicar grupo</button>
+  </form>
+  <p class="empty" th:if="${groups.isEmpty()}">Defina um grupo em algum monitor para poder publicá-lo.</p>
+  <section class="card" th:if="${!pages.isEmpty()}">
+    <ul>
+      <li th:each="p : ${pages}">
+        <b th:text="${p.groupName()}"></b>
+        <a class="link" target="_blank" rel="noopener" th:href="@{/status/{slug}(slug=${p.slug()})}">Abrir página pública</a>
+        <button type="button" class="btn btn-danger btn-xs" data-action="status-page-delete" th:attr="data-id=${p.id()}">Despublicar</button>
+      </li>
+    </ul>
+  </section>
+</main>
+<div th:replace="~{fragments/layout :: toasts}"></div>
+</body>
+</html>
