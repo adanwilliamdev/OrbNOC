@@ -224,6 +224,23 @@ public class DeviceService {
         return Map.of("granularity", "hourly", "points", points);
     }
 
+    /** Uma amostra bruta ({@code total = 1}) ou o agregado de uma hora. */
+    public record Sample(Instant at, long total, long ok, Double latency) {}
+
+    /** Mesma regra de {@link #history}: até 24 h, amostras brutas; acima disso, agregados por hora. */
+    public List<Sample> samples(Long userId, Long id, int hours) {
+        get(userId, id);
+        Instant since = Instant.now().minus(Duration.ofHours(hours));
+        if (hours <= 24) {
+            return metrics.findByDeviceIdAndRecordedAtGreaterThanEqualOrderByRecordedAtAsc(id, since, 20000).stream()
+                    .map(m -> new Sample(m.getRecordedAt(), 1, m.isOk() ? 1 : 0, m.getLatency()))
+                    .toList();
+        }
+        return hourly.findByDeviceIdAndHourStartGreaterThanEqualOrderByHourStartAsc(id, since).stream()
+                .map(h -> new Sample(h.getHourStart(), h.getSamples(), h.getOkSamples(), h.getAvgLatency()))
+                .toList();
+    }
+
     private static Map<String, Object> hourlyPoint(MetricHourly h) {
         Map<String, Object> p = new java.util.LinkedHashMap<>();
         p.put("hour", h.getHourStart());
