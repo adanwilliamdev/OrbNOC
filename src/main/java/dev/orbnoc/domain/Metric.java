@@ -18,7 +18,13 @@ public class Metric {
 
     private Double packetLoss;
 
+    /** Colhida durante manutenção: não conta para o SLA. */
+    private boolean maintenance;
+
     public Metric() {}
+
+    public boolean isMaintenance() { return maintenance; }
+    public void setMaintenance(boolean maintenance) { this.maintenance = maintenance; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
