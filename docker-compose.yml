@@ -100,7 +100,7 @@ services:
   # Cópia cifrada dos dumps para fora do servidor (opcional): docker compose --profile offsite up -d
   # Veja "Cópia fora do servidor" em docs/OPERACAO.md.
   backup-offsite:
-    image: rclone/rclone:1.68.2
+    image: rclone/rclone:1.76.1
     profiles: ["offsite"]
     restart: unless-stopped
     environment:
