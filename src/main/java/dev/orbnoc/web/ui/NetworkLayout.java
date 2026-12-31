@@ -2,8 +2,10 @@ package dev.orbnoc.web.ui;
 
 import dev.orbnoc.web.api.Dto;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Posiciona o núcleo e os dispositivos do mapa de rede (hierárquico, radial ou grade). */
 public final class NetworkLayout {
@@ -61,25 +63,24 @@ public final class NetworkLayout {
                 }
             }
             default -> {
-                int cols = Math.max(1, Math.min(6, n));
-                coreX = (cols - 1) * (NODE_W + 28) / 2;
+                coreX = (tree(devices, pos) - 1) * (NODE_W + 28) / 2;
                 coreY = 0;
-                for (int i = 0; i < n; i++) {
-                    pos[i][0] = (i % cols) * (NODE_W + 28);
-                    pos[i][1] = 170 + (i / cols) * (NODE_H + 52);
-                }
             }
         }
         nodes.add(new Node("core", coreTitle, coreSubtitle, "core", coreX, coreY, true, "Núcleo", "", "", "Monitor"));
         List<Edge> edges = new ArrayList<>();
         boolean vertical = "hierarchical".equals(normalizeMode(mode));
+        Map<Long, Integer> index = index(devices);
         for (int i = 0; i < n; i++) {
             Dto.DeviceOut d = devices.get(i);
+            Integer parent = index.get(d.parentId());
+            double fromX = parent == null ? coreX : pos[parent][0];
+            double fromY = parent == null ? coreY : pos[parent][1];
             nodes.add(new Node(
                     "d" + d.id(), d.name(), d.ip() + (d.location() == null ? "" : " · " + d.location()), d.status(),
                     pos[i][0], pos[i][1], false, fmt.statusLabel(d.status()), fmt.ms(d.latency()), fmt.ago(d.lastCheck()),
                     fmt.ms(d.latency())));
-            edges.add(new Edge(edge(coreX, coreY, pos[i][0], pos[i][1], vertical), d.status()));
+            edges.add(new Edge(edge(fromX, fromY, pos[i][0], pos[i][1], vertical), d.status()));
         }
         double minX = Double.MAX_VALUE;
         double minY = Double.MAX_VALUE;
@@ -93,6 +94,62 @@ public final class NetworkLayout {
         }
         double pad = 40;
         return new Layout(nodes, edges, minX - pad, minY - pad, maxX - minX + 2 * pad, maxY - minY + 2 * pad);
+    }
+
+    private static Map<Long, Integer> index(List<Dto.DeviceOut> devices) {
+        Map<Long, Integer> index = new HashMap<>();
+        for (int i = 0; i < devices.size(); i++) index.put(devices.get(i).id(), i);
+        return index;
+    }
+
+    /**
+     * Posiciona cada dependente abaixo do seu pai. As árvores ficam lado a lado e quebram de linha a
+     * cada 6 colunas; sem dependências o resultado é uma grade. Devolve o número de colunas usadas.
+     */
+    private static int tree(List<Dto.DeviceOut> devices, double[][] pos) {
+        Map<Long, Integer> index = index(devices);
+        List<List<Integer>> children = new ArrayList<>();
+        for (int i = 0; i < devices.size(); i++) children.add(new ArrayList<>());
+        List<Integer> roots = new ArrayList<>();
+        for (int i = 0; i < devices.size(); i++) {
+            Integer parent = index.get(devices.get(i).parentId());
+            if (parent == null) roots.add(i);
+            else children.get(parent).add(i);
+        }
+        int column = 0;
+        int used = 1;
+        double top = 170;
+        double bottom = 170;
+        for (int root : roots) {
+            int width = leaves(root, children);
+            if (column > 0 && column + width > 6) {
+                column = 0;
+                top = bottom;
+            }
+            bottom = Math.max(bottom, place(root, column, top, children, pos));
+            column += width;
+            used = Math.max(used, column);
+        }
+        return used;
+    }
+
+    private static int leaves(int node, List<List<Integer>> children) {
+        int total = 0;
+        for (int child : children.get(node)) total += leaves(child, children);
+        return Math.max(1, total);
+    }
+
+    /** Devolve a coordenada y onde a próxima linha de árvores pode começar. */
+    private static double place(int node, int column, double y, List<List<Integer>> children, double[][] pos) {
+        double step = NODE_H + 52;
+        pos[node][0] = (column + (leaves(node, children) - 1) / 2.0) * (NODE_W + 28);
+        pos[node][1] = y;
+        double bottom = y + step;
+        for (int child : children.get(node)) {
+            bottom = Math.max(bottom, place(child, column, y + step, children, pos));
+            column += leaves(child, children);
+        }
+        return bottom;
     }
 
     private static String edge(double cx, double cy, double x, double y, boolean vertical) {
