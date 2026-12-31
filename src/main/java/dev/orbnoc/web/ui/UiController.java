@@ -4,6 +4,7 @@ import dev.orbnoc.core.HostRejectedException;
 import dev.orbnoc.domain.Device;
 import dev.orbnoc.domain.Event;
 import dev.orbnoc.domain.User;
+import dev.orbnoc.repo.DeviceRepository;
 import dev.orbnoc.service.AccountSecurityService;
 import dev.orbnoc.service.AuthService;
 import dev.orbnoc.service.DeviceService;
@@ -45,6 +46,7 @@ public class UiController {
     public record ActivityBar(int count, int pct, String iso) {}
 
     private final AuthService auth;
+    private final DeviceRepository deviceRepository;
     private final DeviceService devices;
     private final EventService events;
     private final SlaService sla;
@@ -65,8 +67,10 @@ public class UiController {
             ViewHelper fmt,
             IncidentRepository incidents,
             MaintenanceService maintenance,
-            AccountSecurityService security) {
+            AccountSecurityService security,
+            DeviceRepository deviceRepository) {
         this.auth = auth;
+        this.deviceRepository = deviceRepository;
         this.devices = devices;
         this.events = events;
         this.sla = sla;
@@ -227,6 +231,7 @@ public class UiController {
         List<Dto.DeviceOut> all = deviceViews(user);
         model.addAttribute("p", p);
         model.addAttribute("total", all.size());
+        model.addAttribute("pausedIds", deviceRepository.pausedIds(user.getId()));
         model.addAttribute("devices", DeviceQuery.apply(all, p));
         List<MaintenanceService.Rule> rules = maintenance.rules(user.getId());
         Instant now = Instant.now();
