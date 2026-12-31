@@ -589,3 +589,8 @@ main.page:focus { outline: none; }
 .security-card{max-width:480px}
 .qr{width:220px;height:220px;shape-rendering:crispEdges;border-radius:6px}
 a.who{color:inherit;text-decoration:none}
+
+/* ---------------------------------------------------- edição e detalhes do monitor */
+.dialog-wide { width: min(46rem, calc(100vw - 2rem)); max-width: none; max-height: 90vh; overflow: auto; }
+.period { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0 0 1rem; }
+.source-link { color: var(--text-3); font-size: 0.75rem; }
