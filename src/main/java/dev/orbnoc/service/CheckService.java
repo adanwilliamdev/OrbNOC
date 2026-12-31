@@ -53,6 +53,7 @@ public class CheckService {
         List<Event> created = new ArrayList<>();
         Map<Long, List<MaintenanceService.Rule>> rules = new HashMap<>();
         for (Device device : list) {
+            if (devices.isPaused(device.getId())) continue; // pausado durante a sondagem, ou ping manual
             ProbeResult result = results.getOrDefault(device.getId(), ProbeResult.fail("icmp", null, "sem resultado"));
             List<Double> recent = history.getOrDefault(device.getId(), List.of());
             List<DeviceStateMachine.Transition> transitions = DeviceStateMachine.apply(device, result, recent, now);
