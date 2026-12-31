@@ -41,6 +41,7 @@
       <span class="badge-slot" data-fragment="/ui/fragments/alert-badge"><th:block th:replace="~{fragments/layout :: badge}"></th:block></span>
     </a>
     <a href="/maintenance" th:classappend="${nav == 'maintenance'} ? 'active'"><svg><use href="#i-pulse"/></svg>Manutenção</a>
+    <a href="/status-pages" th:classappend="${nav == 'status-pages'} ? 'active'"><svg><use href="#i-tv"/></svg>Status público</a>
     <a href="/security" th:classappend="${nav == 'security'} ? 'active'"><svg><use href="#i-users"/></svg>Segurança</a>
     <a href="/reports" th:classappend="${nav == 'reports'} ? 'active'"><svg><use href="#i-chart"/></svg>Relatórios</a>
     <a href="/diagnostic" th:classappend="${nav == 'diagnostic'} ? 'active'"><svg><use href="#i-pulse"/></svg>Diagnóstico</a>
