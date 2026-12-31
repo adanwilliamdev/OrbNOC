@@ -50,7 +50,7 @@ Com atualização em tempo real, alertas automatizados e relatórios de SLA, a a
 - **Wallboard para NOC:** painel em tela cheia, ideal para monitores e TVs de centros de operações.
 - **Painel por grupo:** totais de online, offline e desconhecido por grupo, com o filtro na URL (`/?grupo=Filial+SP`, também em `/wallboard`).
 - **E-mail:** com o SMTP configurado no `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURITY`), cada usuário informa só o destinatário. TLS obrigatório; alertas agrupados (no máximo um e-mail por usuário a cada `SMTP_DIGEST_SECONDS`, padrão 300).
-- **Manutenção recorrente:** janelas semanais por dispositivo ou grupo, com fuso horário, na página `/maintenance`.
+- **Manutenção recorrente:** janelas semanais por dispositivo ou grupo, com fuso horário, na página `/maintenance`. O período fica fora do SLA e, se o host continuar fora depois dele, um novo alerta é enviado.
 - **Verificação em duas etapas opcional:** TOTP com códigos de recuperação, na página `/security`.
 - **Controle de acesso:** perfis de administrador e usuário, com isolamento dos dispositivos de cada usuário.
 
