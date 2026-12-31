@@ -136,13 +136,18 @@ public class DeviceRepository {
      * O filtro de vencimento roda no SQL: vence quando passou {@code intervalo - tick/2} desde a
      * última checagem (ou nunca foi checado). Só as colunas necessárias para sondar são lidas.
      */
+    /** Intervalo de confirmação depois de uma falha, antes de o dispositivo ser dado como offline. */
+    static final int RETRY_SECONDS = 5;
+
     public List<DueTarget> findDue(Instant now, double tickSeconds) {
         return jdbc.query(
                 "SELECT d.id, d.ip, d.check_type, d.port, (u.role = 'admin') AS owner_admin, d.http_path, "
                         + "d.expected_status, d.keyword, d.dns_record_type, d.dns_expected "
                         + "FROM devices d JOIN users u ON u.id = d.user_id "
                         + "WHERE u.is_active AND (d.last_check IS NULL "
-                        + "OR d.last_check <= ?::timestamptz - make_interval(secs => d.interval_seconds - ?)) "
+                        + "OR d.last_check <= ?::timestamptz - make_interval(secs => (CASE "
+                        + "WHEN d.consecutive_failures > 0 AND d.consecutive_failures < d.failure_threshold "
+                        + "THEN LEAST(d.interval_seconds, " + RETRY_SECONDS + ") ELSE d.interval_seconds END) - ?)) "
                         + "ORDER BY d.id",
                 (rs, i) -> new DueTarget(
                         rs.getLong("id"), rs.getString("ip"), rs.getString("check_type"),
