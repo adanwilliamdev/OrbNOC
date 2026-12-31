@@ -69,6 +69,7 @@ public class MonitorWorker {
     private final RealtimeHub hub;
     private final NotificationDispatcher dispatcher;
     private final ProbeRunner runner;
+    private final DeferredAlerts deferred;
     private final LeaderLock leader;
     private final RateLimiter rateLimiter;
     private final TransactionTemplate tx;
@@ -102,6 +103,7 @@ public class MonitorWorker {
             RealtimeHub hub,
             NotificationDispatcher dispatcher,
             ProbeRunner runner,
+            DeferredAlerts deferred,
             LeaderLock leader,
             RateLimiter rateLimiter,
             MeterRegistry meters,
@@ -119,6 +121,7 @@ public class MonitorWorker {
         this.hub = hub;
         this.dispatcher = dispatcher;
         this.runner = runner;
+        this.deferred = deferred;
         this.leader = leader;
         this.rateLimiter = rateLimiter;
         this.tx = tx;
@@ -172,6 +175,7 @@ public class MonitorWorker {
             Instant now = Instant.now();
             if (leader.isLeader()) {
                 startRound();
+                deferred.release(now);
                 dispatcher.dispatchAsync(); // também recolhe o que sobrou de antes de um restart
                 if (Duration.between(lastRollup, now).getSeconds() >= 60) {
                     sla.rollupRecent(now);
