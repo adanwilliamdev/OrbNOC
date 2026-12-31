@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 public class EventRepository {
 
     private static final String COLUMNS =
-            "id, user_id, device_id, kind, severity, message, created_at, acknowledged_at";
+            "id, user_id, device_id, kind, severity, message, created_at, acknowledged_at, notify_channel";
 
     private static final RowMapper<Event> MAPPER = EventRepository::map;
 
@@ -39,6 +39,7 @@ public class EventRepository {
         e.setMessage(rs.getString("message"));
         e.setCreatedAt(Rows.instant(rs, "created_at"));
         e.setAcknowledgedAt(Rows.instant(rs, "acknowledged_at"));
+        e.setNotifyChannel(rs.getString("notify_channel"));
         return e;
     }
 
@@ -90,9 +91,10 @@ public class EventRepository {
         if (e.getId() == null) {
             Long id = jdbc.queryForObject(
                     "INSERT INTO events (user_id, device_id, kind, severity, message, created_at, acknowledged_at, "
-                            + "notify_pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                            + "notify_pending, notify_channel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
                     Long.class, e.getUserId(), e.getDeviceId(), e.getKind(), e.getSeverity(), e.getMessage(),
-                    Rows.ts(e.getCreatedAt()), Rows.ts(e.getAcknowledgedAt()), e.isNotifyPending());
+                    Rows.ts(e.getCreatedAt()), Rows.ts(e.getAcknowledgedAt()), e.isNotifyPending(),
+                    e.getNotifyChannel());
             e.setId(id);
         } else {
             jdbc.update(
