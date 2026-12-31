@@ -43,7 +43,7 @@ public class SlaService {
                    min(latency) FILTER (WHERE ok),
                    max(latency) FILTER (WHERE ok)
             FROM metrics
-            WHERE recorded_at >= ?
+            WHERE recorded_at >= ? AND NOT maintenance
             GROUP BY device_id, date_trunc('hour', recorded_at)
             ON CONFLICT (device_id, hour) DO UPDATE SET
                 samples = EXCLUDED.samples,
