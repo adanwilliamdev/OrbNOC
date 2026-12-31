@@ -176,6 +176,7 @@ public class MonitorWorker {
             if (leader.isLeader()) {
                 startRound();
                 deferred.release(now);
+                deferred.remind(now);
                 dispatcher.dispatchAsync(); // também recolhe o que sobrou de antes de um restart
                 if (Duration.between(lastRollup, now).getSeconds() >= 60) {
                     sla.rollupRecent(now);
