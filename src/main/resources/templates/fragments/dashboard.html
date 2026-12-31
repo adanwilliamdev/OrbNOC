@@ -134,6 +134,7 @@
               </span>
               <span class="pill pill-warn" th:if="${d.slaBreached()}" title="Latência acima do limite configurado">SLA</span>
               <span class="pill pill-info" th:if="${inMaintenance.contains(d.id())}" title="Alertas silenciados">Manutenção</span>
+              <span class="pill pill-info" th:if="${pausedIds.contains(d.id())}">Pausado</span>
             </td>
             <td>
               <button type="button" class="linklike" data-action="toggle-row" th:attr="data-id=${d.id()}" th:text="${d.name()}">nome</button>
@@ -146,7 +147,10 @@
             <td class="num" th:text="${@fmt.pct(d.packetLoss(), 0)}">—</td>
             <td class="muted"><time data-localtime="rel" th:attr="data-iso=${d.lastCheck()}" th:text="${@fmt.ago(d.lastCheck())}">—</time></td>
             <td class="actions-col">
-              <button type="button" class="btn btn-outline btn-xs" data-action="ping" th:attr="data-id=${d.id()}">Checar</button>
+              <button type="button" class="btn btn-outline btn-xs" data-action="ping" th:if="${!pausedIds.contains(d.id())}" th:attr="data-id=${d.id()}">Checar</button>
+              <button type="button" class="btn btn-outline btn-xs" data-action="pause"
+                      th:attr="data-id=${d.id()},data-paused=${pausedIds.contains(d.id())}"
+                      th:text="${pausedIds.contains(d.id())} ? 'Retomar' : 'Pausar'">Pausar</button>
               <a class="btn btn-outline btn-xs" th:href="@{/devices/{id}(id=${d.id()})}">Detalhes</a>
               <button type="button" class="btn btn-outline btn-xs" data-action="edit" th:attr="data-id=${d.id()}">Editar</button>
               <button type="button" class="btn btn-outline btn-xs" data-action="silence"
