@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${d.name()})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: appbar}"></header>
+<main class="page">
+  <p><a class="link" href="/">Voltar ao painel</a></p>
+  <h1 th:text="${d.name()}">Dispositivo</h1>
+  <p class="muted">
+    <span class="pill" th:classappend="'pill-' + ${@fmt.statusClass(d.status())}" th:text="${@fmt.statusLabel(d.status())}">Online</span>
+    <span class="mono" th:text="${d.ip()}">0.0.0.0</span>
+    <span th:text="${@fmt.checkLabel(d)}">ICMP</span>
+  </p>
+  <p class="text-bad" th:if="${d.lastError() != null}" th:text="${d.lastError()}"></p>
+
+  <div class="period" role="group" aria-label="Período">
+    <a class="btn btn-xs" th:classappend="${horas == 24} ? 'btn-primary' : 'btn-outline'" th:href="@{/devices/{id}(id=${d.id()},horas=24)}">24 horas</a>
+    <a class="btn btn-xs" th:classappend="${horas == 168} ? 'btn-primary' : 'btn-outline'" th:href="@{/devices/{id}(id=${d.id()},horas=168)}">7 dias</a>
+    <a class="btn btn-xs" th:classappend="${horas == 720} ? 'btn-primary' : 'btn-outline'" th:href="@{/devices/{id}(id=${d.id()},horas=720)}">30 dias</a>
+  </div>
+
+  <section class="card">
+    <h2>Latência (ms)</h2>
+    <th:block th:if="${!history.latency().empty()}"><th:block th:replace="~{fragments/charts :: line(${history.latency()}, 'c-info', ${xMode})}"></th:block></th:block>
+    <p class="empty" th:if="${history.latency().empty()}">Sem medições neste período.</p>
+  </section>
+  <section class="card">
+    <h2>Perda de checagens</h2>
+    <th:block th:if="${!history.loss().empty()}"><th:block th:replace="~{fragments/charts :: line(${history.loss()}, 'c-ok', ${xMode})}"></th:block></th:block>
+    <p class="empty" th:if="${history.loss().empty()}">Sem checagens neste período.</p>
+  </section>
+
+  <section class="card">
+    <h2>Últimos incidentes</h2>
+    <div class="table-wrap" th:if="${!incidentes.isEmpty()}">
+      <table class="table">
+        <thead><tr><th>Início</th><th>Fim</th><th>Duração</th></tr></thead>
+        <tbody>
+          <tr th:each="i : ${incidentes}">
+            <td><time data-localtime="full" th:attr="data-iso=${i.startedAt()}" th:text="${@fmt.utc(i.startedAt())}"></time></td>
+            <td><time th:if="${!i.open()}" data-localtime="full" th:attr="data-iso=${i.resolvedAt()}" th:text="${@fmt.utc(i.resolvedAt())}"></time>
+              <span class="text-bad" th:if="${i.open()}">Em aberto</span></td>
+            <td th:text="${i.duration()}"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" th:if="${incidentes.isEmpty()}">Nenhuma queda registrada.</p>
+  </section>
+
+  <section class="card">
+    <h2>Últimos eventos</h2>
+    <ul class="alert-mini" th:if="${!eventos.isEmpty()}">
+      <li th:each="e : ${eventos}">
+        <i class="dot" th:classappend="'dot-' + ${@fmt.severityClass(e.severity())}"></i>
+        <div><b th:text="${@fmt.kindLabel(e.kind())}"></b> <span class="muted" th:text="${e.message()}"></span></div>
+        <time data-localtime="full" th:attr="data-iso=${e.createdAt()}" th:text="${@fmt.utc(e.createdAt())}"></time>
+      </li>
+    </ul>
+    <p class="empty" th:if="${eventos.isEmpty()}">Nenhum evento ainda.</p>
+  </section>
+</main>
+<div th:replace="~{fragments/layout :: toasts}"></div>
+</body>
+</html>
