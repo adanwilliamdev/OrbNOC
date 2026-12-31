@@ -6,6 +6,12 @@ public class Event {
 
     private Long id;
 
+    /** Se preenchido, notifica só este canal (telegram, webhook ou email). */
+    private String notifyChannel;
+
+    public String getNotifyChannel() { return notifyChannel; }
+    public void setNotifyChannel(String notifyChannel) { this.notifyChannel = notifyChannel; }
+
     private Long userId;
 
     private Long deviceId;
