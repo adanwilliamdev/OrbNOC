@@ -58,10 +58,10 @@ public class MetricRepository {
 
     public Metric save(Metric m) {
         Long id = jdbc.queryForObject(
-                "INSERT INTO metrics (device_id, recorded_at, ok, latency, jitter, packet_loss) "
-                        + "VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+                "INSERT INTO metrics (device_id, recorded_at, ok, latency, jitter, packet_loss, maintenance) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
                 Long.class, m.getDeviceId(), Rows.ts(m.getRecordedAt()), m.isOk(), m.getLatency(), m.getJitter(),
-                m.getPacketLoss());
+                m.getPacketLoss(), m.isMaintenance());
         m.setId(id);
         return m;
     }
@@ -70,7 +70,8 @@ public class MetricRepository {
     public void saveAll(List<Metric> list) {
         if (list.isEmpty()) return;
         jdbc.batchUpdate(
-                "INSERT INTO metrics (device_id, recorded_at, ok, latency, jitter, packet_loss) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO metrics (device_id, recorded_at, ok, latency, jitter, packet_loss, maintenance) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 new org.springframework.jdbc.core.BatchPreparedStatementSetter() {
                     @Override
                     public void setValues(java.sql.PreparedStatement ps, int i) throws SQLException {
@@ -81,6 +82,7 @@ public class MetricRepository {
                         put(ps, 4, m.getLatency());
                         put(ps, 5, m.getJitter());
                         put(ps, 6, m.getPacketLoss());
+                        ps.setBoolean(7, m.isMaintenance());
                     }
 
                     @Override
