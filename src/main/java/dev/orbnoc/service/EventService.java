@@ -34,6 +34,10 @@ public class EventService {
                 : events.findByUserIdOrderByCreatedAtDescIdDesc(userId, limit);
     }
 
+    public List<Event> forDevice(Long userId, Long deviceId, int limit) {
+        return events.findByDevice(userId, deviceId, limit);
+    }
+
     public long unreadCount(Long userId) {
         return events.countByUserIdAndAcknowledgedAtIsNull(userId);
     }
