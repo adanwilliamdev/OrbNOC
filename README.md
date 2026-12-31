@@ -12,7 +12,7 @@
   <img alt="Java 21" src="https://img.shields.io/badge/Java-21-orange">
   <img alt="Spring Boot 4.1" src="https://img.shields.io/badge/Spring%20Boot-4.1-6db33f">
   <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-336791">
-  <img alt="Licença MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-blue">
+  <img alt="Licença AGPL-3.0" src="https://img.shields.io/badge/Licen%C3%A7a-AGPL--3.0-blue">
 </p>
 
 ---
@@ -492,4 +492,4 @@ Consulte o [Guia de Contribuição](CONTRIBUTING.md) para obter informações so
 
 ## 📄 Licença
 
-Este projeto está licenciado sob a **MIT License**. Consulte o arquivo [LICENSE](LICENSE) para obter mais informações.
+Este projeto está licenciado sob a **GNU AGPL v3.0** (`AGPL-3.0-only`). Quem modificar o OrbNOC e o oferecer a usuários pela rede precisa disponibilizar a eles o código-fonte modificado. Consulte [LICENSE](LICENSE) e [NOTICE](NOTICE).
