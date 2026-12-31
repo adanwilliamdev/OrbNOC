@@ -224,6 +224,12 @@ public class DeviceService {
         return Map.of("granularity", "hourly", "points", points);
     }
 
+    @Transactional
+    public void setPaused(Long userId, Long id, boolean paused) {
+        get(userId, id);
+        devices.setPaused(id, paused);
+    }
+
     /** Uma amostra bruta ({@code total = 1}) ou o agregado de uma hora. */
     public record Sample(Instant at, long total, long ok, Double latency) {}
 
