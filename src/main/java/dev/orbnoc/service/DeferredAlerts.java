@@ -5,6 +5,7 @@ import dev.orbnoc.domain.Event;
 import dev.orbnoc.repo.DeviceRepository;
 import dev.orbnoc.repo.EventRepository;
 import dev.orbnoc.repo.EventRepository.Deferred;
+import dev.orbnoc.repo.ReminderRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -28,6 +29,7 @@ public class DeferredAlerts {
     private final MaintenanceService maintenance;
     private final RealtimeHub hub;
     private final TransactionTemplate tx;
+    private final ReminderRepository reminders;
 
     public DeferredAlerts(
             EventRepository events,
@@ -35,13 +37,15 @@ public class DeferredAlerts {
             EventService eventService,
             MaintenanceService maintenance,
             RealtimeHub hub,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            ReminderRepository reminders) {
         this.events = events;
         this.devices = devices;
         this.eventService = eventService;
         this.maintenance = maintenance;
         this.hub = hub;
         this.tx = tx;
+        this.reminders = reminders;
     }
 
     public void release(Instant now) {
@@ -62,6 +66,23 @@ public class DeferredAlerts {
                 });
                 hub.publishEvent(event);
             }
+        }
+    }
+
+    /** Um lembrete por incidente; se o dispositivo estiver silenciado, fica para depois. */
+    public void remind(Instant now) {
+        for (ReminderRepository.Due due : reminders.due(now)) {
+            Device device = devices.findByIdInOrderByIdAsc(List.of(due.deviceId())).stream()
+                    .findFirst()
+                    .orElse(null);
+            if (device == null || silenced(device, now)) continue;
+            Event event = tx.execute(status -> {
+                reminders.markReminded(due.incidentId());
+                return eventService.recordFor(
+                        due.channel(), due.userId(), due.deviceId(), "error",
+                        "Lembrete: ainda offline após " + due.afterMinutes() + " min.");
+            });
+            hub.publishEvent(event);
         }
     }
 
