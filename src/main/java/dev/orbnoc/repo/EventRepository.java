@@ -55,6 +55,13 @@ public class EventRepository {
                 MAPPER, userId, limit);
     }
 
+    public List<Event> findByDevice(Long userId, Long deviceId, int limit) {
+        return jdbc.query(
+                "SELECT " + COLUMNS + " FROM events WHERE user_id = ? AND device_id = ? "
+                        + "ORDER BY created_at DESC, id DESC LIMIT ?",
+                MAPPER, userId, deviceId, limit);
+    }
+
     public List<Event> findByIdInOrderByIdAsc(Collection<Long> ids) {
         if (ids.isEmpty()) return List.of();
         return named.query(
