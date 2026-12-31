@@ -96,6 +96,67 @@
   </section>
 </main>
 
+<dialog id="edit-dialog" class="dialog dialog-wide">
+  <form method="dialog" class="stack" id="edit-device-form">
+    <h3>Editar monitor</h3>
+    <div class="form-grid">
+        <label class="field"><span>Nome</span><input class="input" name="name" required maxlength="255" placeholder="Roteador de borda"></label>
+        <label class="field"><span>Host (IP ou nome)</span><input class="input" name="ip" required maxlength="255" placeholder="192.168.0.1"></label>
+        <label class="field"><span>Local (opcional)</span><input class="input" name="location" maxlength="255" placeholder="Matriz"></label>
+        <label class="field"><span>Checagem</span>
+          <select class="input" name="check_type">
+            <option value="icmp">ICMP (ping)</option>
+            <option value="tcp">TCP (porta)</option>
+            <option value="http">HTTP (status e palavra-chave)</option>
+            <option value="https">HTTPS (status, palavra-chave e certificado)</option>
+            <option value="ssl">Certificado SSL (validade)</option>
+            <option value="dns">DNS (resolução)</option>
+            <option value="snmp">SNMP v2c (equipamento de rede)</option>
+          </select>
+        </label>
+        <label class="field" data-for="tcp http https ssl snmp" hidden><span>Porta</span><input class="input" type="number" name="port" min="1" max="65535" placeholder="padrão do tipo"></label>
+        <label class="field" data-for="http https" hidden><span>Caminho</span><input class="input" name="http_path" maxlength="512" placeholder="/saude"></label>
+        <label class="field" data-for="http https" hidden><span>Status esperado</span><input class="input" name="expected_status" maxlength="50" placeholder="200-399 (padrão)"></label>
+        <label class="field" data-for="http https" hidden><span>Palavra-chave no corpo</span><input class="input" name="keyword" maxlength="255" placeholder="opcional"></label>
+        <label class="field" data-for="https ssl" hidden><span>Avisar com (dias)</span><input class="input" type="number" name="cert_warn_days" min="1" max="365" placeholder="14"></label>
+        <label class="field" data-for="snmp" hidden><span>Comunidade SNMP</span><input class="input" name="community" maxlength="255" placeholder="public"></label>
+        <label class="field" data-for="dns" hidden><span>Registro</span>
+          <select class="input" name="dns_record_type">
+            <option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option>
+            <option value="MX">MX</option><option value="TXT">TXT</option><option value="NS">NS</option>
+          </select>
+        </label>
+        <label class="field" data-for="dns" hidden><span>Valor esperado</span><input class="input" name="dns_expected" maxlength="255" placeholder="opcional"></label>
+        <label class="field"><span>Grupo (opcional)</span><input class="input" name="group_name" maxlength="100" placeholder="Produção"></label>
+        <label class="field"><span>Intervalo (s)</span><input class="input" type="number" name="interval_seconds" min="5" max="3600" required></label>
+        <label class="field"><span>Offline após (falhas)</span><input class="input" type="number" name="failure_threshold" min="1" max="20" required></label>
+        <label class="field"><span>Limite de latência (ms)</span><input class="input" type="number" name="sla_threshold_ms" min="1" max="60000" placeholder="opcional"></label>
+        <label class="field"><span>Depende de</span><select class="input" name="parent_id"><option value="">Nenhum</option></select></label>
+      </div>
+    <p class="muted small">Se o dispositivo em “Depende de” cair, os alertas de queda e latência deste são suprimidos. Em SNMP, deixe a comunidade vazia para manter a atual.</p>
+    <p id="edit-error" class="form-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-sm">Salvar alterações</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="silence-dialog" class="dialog">
+  <div class="stack">
+    <h3>Silenciar alertas</h3>
+    <p class="muted">As checagens de <b id="silence-name">—</b> continuam, mas sem notificações.</p>
+    <p id="silence-status" class="muted" hidden></p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-primary btn-sm" data-action="silence-set" data-hours="1">Por 1 h</button>
+      <button type="button" class="btn btn-primary btn-sm" data-action="silence-set" data-hours="4">Por 4 h</button>
+      <button type="button" class="btn btn-primary btn-sm" data-action="silence-set" data-hours="24">Por 24 h</button>
+      <button type="button" class="btn btn-outline btn-sm" id="silence-off" data-action="silence-set" data-hours="0">Reativar alertas</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Cancelar</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="sla-dialog" class="dialog">
   <form method="dialog" class="stack" id="sla-form">
     <h3>Limite de latência</h3>
