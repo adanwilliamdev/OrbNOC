@@ -15,6 +15,9 @@
       <button type="button" class="btn btn-ghost btn-sm" data-action="telegram">Telegram</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="webhook">Webhook</button>
       <button type="button" class="btn btn-ghost btn-sm" data-action="email">E-mail</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="reminder">Lembrete</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="csv-import">Importar CSV</button>
+      <a class="btn btn-ghost btn-sm" href="/api/devices/export.csv" download>Exportar CSV</a>
       <button type="button" class="btn btn-outline btn-sm" data-action="test-all">Testar todos</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="refresh">Atualizar</button>
     </div>
@@ -155,6 +158,33 @@
       <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Cancelar</button>
     </div>
   </div>
+</dialog>
+
+<dialog id="reminder-dialog" class="dialog">
+  <form method="dialog" class="stack" id="reminder-form">
+    <h3>Lembrete de queda</h3>
+    <p class="muted">Se o dispositivo continuar offline, envia um segundo aviso, uma vez por queda, no canal escolhido. O canal precisa estar configurado.</p>
+    <label class="field"><span>Depois de (minutos)</span><input class="input" type="number" name="after_minutes" min="5" max="1440" placeholder="vazio desliga"></label>
+    <label class="field"><span>Canal</span><select class="input" name="channel"><option value="telegram">Telegram</option><option value="webhook">Webhook</option><option value="email">E-mail</option></select></label>
+    <p id="reminder-error" class="form-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="csv-dialog" class="dialog">
+  <form method="dialog" class="stack" id="csv-form">
+    <h3>Importar monitores</h3>
+    <p class="muted">CSV com cabeçalho. As colunas name e ip são obrigatórias; para ver as demais, exporte um arquivo como modelo. Em SNMP, a comunidade vai na coluna keyword.</p>
+    <input class="input" type="file" name="file" accept=".csv,text/csv" required>
+    <p id="csv-error" class="form-error" role="alert" hidden></p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-sm">Importar</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">Fechar</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="sla-dialog" class="dialog">
