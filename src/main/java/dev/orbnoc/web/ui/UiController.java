@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -253,6 +254,32 @@ public class UiController {
                 .filter(r -> ids.contains(r.event().deviceId()))
                 .limit(limit)
                 .toList();
+    }
+
+    // ---- detalhes do dispositivo ----------------------------------------------------------------
+
+    @GetMapping("/devices/{id}")
+    String devicePage(
+            HttpServletRequest request,
+            Model model,
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "24") int horas) {
+        User user = pageUser(request);
+        if (user == null) return "redirect:/login";
+        int hours = horas == 168 || horas == 720 ? horas : 24;
+        Dto.DeviceOut device = Dto.DeviceOut.from(devices.get(user.getId(), id));
+        base(model, user, "dashboard");
+        Duration bucket = Duration.ofSeconds(
+                hours == 24 ? Math.max(600, device.intervalSeconds()) : hours == 168 ? 3600 : 14400);
+        DeviceHistory history = DeviceHistory.build(
+                devices.samples(user.getId(), id, hours), Instant.now(), Duration.ofHours(hours), bucket);
+        model.addAttribute("d", device);
+        model.addAttribute("horas", hours);
+        model.addAttribute("xMode", hours == 24 ? "hm" : "dmh");
+        model.addAttribute("history", history);
+        model.addAttribute("incidentes", incidents.forDevice(user.getId(), id, 20));
+        model.addAttribute("eventos", events.forDevice(user.getId(), id, 30).stream().map(Dto.EventOut::from).toList());
+        return "device";
     }
 
     // ---- incidentes -------------------------------------------------------------------------------
