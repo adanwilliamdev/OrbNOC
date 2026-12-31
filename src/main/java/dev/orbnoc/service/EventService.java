@@ -28,6 +28,19 @@ public class EventService {
         return events.save(e);
     }
 
+    /** Como {@link #record}, mas notificando um só canal. */
+    public Event recordFor(String channel, Long userId, Long deviceId, String severity, String message) {
+        Event e = new Event();
+        e.setUserId(userId);
+        e.setDeviceId(deviceId);
+        e.setKind("offline");
+        e.setSeverity(severity);
+        e.setMessage(message);
+        e.setNotifyPending(true);
+        e.setNotifyChannel(channel);
+        return events.save(e);
+    }
+
     public List<Event> list(Long userId, boolean unreadOnly, int limit) {
         return unreadOnly
                 ? events.findByUserIdAndAcknowledgedAtIsNullOrderByCreatedAtDescIdDesc(userId, limit)
