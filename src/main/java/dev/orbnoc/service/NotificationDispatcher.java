@@ -146,6 +146,7 @@ public class NotificationDispatcher {
                 finish(event); // dispositivo removido (ou evento sem dispositivo): não há o que dizer
             } else if (suppressed(device, event, now, rules.computeIfAbsent(event.getUserId(), maintenance::rules))) {
                 meters.counter("orbnoc.notifications", "outcome", "suppressed").increment();
+                if ("offline".equals(event.getKind())) events.defer(event.getId()); // ver DeferredAlerts
                 finish(event);
             } else {
                 Long userId = event.getUserId();
