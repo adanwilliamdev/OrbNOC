@@ -13,6 +13,8 @@
 - Janelas de manutenção semanais.
 - Verificação em duas etapas opcional.
 
+- Pausa de monitores, importação e exportação em CSV, lembrete de queda e página de status por grupo.
+
 ## Próximos passos
 
 1. **Grupo no mapa de rede.** Painel e wallboard já filtram por grupo; o mapa ainda não.
